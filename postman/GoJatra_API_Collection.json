@@ -1,0 +1,383 @@
+{
+  "info": {
+    "_postman_id": "gojatra-ride-hailing-api-v1",
+    "name": "GoJatra Ride-Hailing Backend API",
+    "description": "Production Postman Collection for GoJatra (Ola/Uber/Rapido Architecture) in Core PHP & MySQL.\nIncludes automated token management, Dev OTP capture, 429 Rate Limiter testing, and complete User & Admin authentication flows.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost/gojatra/back-end",
+      "type": "string"
+    },
+    {
+      "key": "user_phone",
+      "value": "9876543210",
+      "type": "string"
+    },
+    {
+      "key": "dev_otp",
+      "value": "1234",
+      "type": "string"
+    },
+    {
+      "key": "user_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. User App - Onboarding & Auth",
+      "description": "Customer mobile app onboarding flow: Check User -> Dev OTP -> Verify OTP or Register -> Home Page.",
+      "item": [
+        {
+          "name": "1.1 Check User (Generate Dev OTP)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.otp) {",
+                  "    pm.collectionVariables.set('dev_otp', res.data.otp);",
+                  "    console.log('Captured Dev OTP:', res.data.otp);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{user_phone}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/check_user.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "check_user.php"]
+            },
+            "description": "Checks if the mobile number is registered. Generates a random 4-digit Dev OTP, stores it in MySQL, and returns it for instant testing."
+          }
+        },
+        {
+          "name": "1.2 Resend OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.otp) {",
+                  "    pm.collectionVariables.set('dev_otp', res.data.otp);",
+                  "    console.log('Fresh Dev OTP captured:', res.data.otp);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{user_phone}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/resend_otp.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "resend_otp.php"]
+            },
+            "description": "Resends a fresh Dev OTP with 429 Rate Limiter protection (max 3 resends per 2 minutes)."
+          }
+        },
+        {
+          "name": "1.3 Verify OTP (Login -> Home Page)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('user_token', res.data.token);",
+                  "    console.log('User JWT Token saved successfully!');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{user_phone}}\",\n  \"otp\": \"{{dev_otp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/verify_otp.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "verify_otp.php"]
+            },
+            "description": "Verifies the Dev OTP. If the user already exists, returns the JWT Token so they proceed directly to the Home Page."
+          }
+        },
+        {
+          "name": "1.4 Register User (with OTP Verification -> Home Page)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('user_token', res.data.token);",
+                  "    console.log('Registration complete! User JWT Token saved.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rahul Sharma\",\n  \"email\": \"rahul.sharma@example.com\",\n  \"phone\": \"{{user_phone}}\",\n  \"otp\": \"{{dev_otp}}\",\n  \"emergency_contact\": \"9876543299\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/register.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "register.php"]
+            },
+            "description": "Registers a new customer after verifying their OTP. Creates the user account, initializes the wallet with 0.00 balance, and returns the JWT Token."
+          }
+        },
+        {
+          "name": "1.5 Password Login (Fallback)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('user_token', res.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{user_phone}}\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/login.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "login.php"]
+            },
+            "description": "Fallback login using mobile number and password."
+          }
+        },
+        {
+          "name": "1.6 Get User Profile (Protected)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{user_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/profile.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "profile.php"]
+            },
+            "description": "Protected endpoint requiring JWT Token. Returns profile info, wallet balance, and saved addresses (Home, Work, etc.)."
+          }
+        },
+        {
+          "name": "1.7 Update User Profile (Protected)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{user_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rahul S. Sharma\",\n  \"emergency_contact\": \"9123456780\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/profile.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "profile.php"]
+            },
+            "description": "Updates customer profile details (name, email, emergency contact, profile photo)."
+          }
+        },
+        {
+          "name": "1.8 Refresh JWT Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('user_token', res.data.token);",
+                  "    console.log('User token refreshed successfully!');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{user_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/refresh.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "refresh.php"]
+            },
+            "description": "Invalidates the previous JWT token and returns a fresh one."
+          }
+        },
+        {
+          "name": "1.9 User Logout (Revoke Token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{user_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/app/api/user/auth/logout.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "auth", "logout.php"]
+            },
+            "description": "Revokes and blacklists the current JWT Token in the database so it cannot be used again."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Admin App - Auth",
+      "description": "Admin panel authentication endpoints.",
+      "item": [
+        {
+          "name": "2.1 Admin Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('admin_token', res.data.token);",
+                  "    console.log('Admin JWT Token saved!');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin@gojatra.com\",\n  \"password\": \"adminPassword123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/auth/login.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "auth", "login.php"]
+            },
+            "description": "Admin login endpoint requiring admin credentials."
+          }
+        },
+        {
+          "name": "2.2 Get Admin Profile (Protected)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/api/auth/profile.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "auth", "profile.php"]
+            },
+            "description": "Admin profile endpoint strictly guarded by role = 'admin'."
+          }
+        }
+      ]
+    }
+  ]
+}
