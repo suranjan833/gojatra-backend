@@ -1,0 +1,31 @@
+# GoJatra Core PHP Backend - Apache / LiteSpeed .htaccess
+
+# Disable directory listing
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Pass Authorization header to PHP (Required for JWT Bearer tokens on cPanel/Apache)
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+
+    # Block direct HTTP access to internal/sensitive directories
+    RewriteRule ^(config|database|shared|postman|\.git)(/|$) - [F,L,NC]
+
+    # Block direct HTTP access to sensitive file types
+    <FilesMatch "\.(sql|md|txt|json|yml|yaml|env|lock|log)$">
+        Require all denied
+    </FilesMatch>
+
+    # Remove .php extension internally (keeps POST/PUT/DELETE request body intact)
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+?)/?$ $1.php [L,QSA]
+</IfModule>
+
+# Protect .htaccess itself
+<Files ".htaccess">
+    Require all denied
+</Files>
