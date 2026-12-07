@@ -1,0 +1,116 @@
+<?php
+/**
+ * OpenAPI 3.0.3 Specification Entrypoint for Scalar API Reference
+ */
+
+header('Content-Type: application/json; charset=utf-8');
+header('Access-Control-Allow-Origin: *');
+
+$err401 = [
+    'description' => 'Unauthorized — Missing, invalid, or revoked JWT token',
+    'content' => ['application/json' => ['example' => [
+        'success' => false,
+        'message' => 'Invalid, expired or revoked token.',
+        'data' => null,
+        'timestamp' => '2026-12-07T15:20:00+05:30',
+    ]]],
+];
+
+$err422 = [
+    'description' => 'Validation Failed',
+    'content' => ['application/json' => ['example' => [
+        'success' => false,
+        'message' => 'Validation failed.',
+        'data' => null,
+        'errors' => ['phone' => ['The phone field is required.']],
+        'timestamp' => '2026-12-07T15:20:00+05:30',
+    ]]],
+];
+
+$err429 = [
+    'description' => 'Too Many Requests — Rate limit exceeded',
+    'content' => ['application/json' => ['example' => [
+        'success' => false,
+        'message' => 'Too many requests. Please wait 45 seconds.',
+        'data' => ['retry_after_seconds' => 45],
+        'timestamp' => '2026-12-07T15:20:00+05:30',
+    ]]],
+];
+
+$jsonBody = fn(array $props, array $required, array $example) => [
+    'required' => true,
+    'content' => ['application/json' => [
+        'schema' => ['type' => 'object', 'required' => $required, 'properties' => $props],
+        'example' => $example,
+    ]],
+];
+
+$jsonRes = fn(string $desc, array $example) => [
+    'description' => $desc,
+    'content' => ['application/json' => ['example' => $example]],
+];
+
+$intro = <<<MD
+## Introduction
+
+Welcome to the **GoJatra Ride-Hailing Backend API** documentation. This REST API powers the **Customer App**, **Rider/Captain App**, and **Admin Panel** using Core PHP and MySQL.
+
+### Customer Onboarding Flow
+1. **`POST /app/api/user/auth/check_user`** — Enter phone number. Returns `is_registered` (`true`/`false`) + a 4-digit Dev OTP.
+2. **Existing User (`is_registered: true`)** — Call **`POST /app/api/user/auth/verify_otp`** to receive a JWT token and enter the Home screen.
+3. **New User (`is_registered: false`)** — Call **`POST /app/api/user/auth/register`** with `name`, `email`, `phone`, and `otp` to verify phone, create wallet, and receive a JWT token.
+
+### Authentication (JWT Bearer)
+Protected endpoints require the `Authorization` header:
+```
+Authorization: Bearer <your_jwt_token>
+```
+
+### Rate Limiting (`429 Too Many Requests`)
+| Endpoint | Limit | Window |
+|---|---|---|
+| `check_user` | 5 requests | 60 seconds |
+| `resend_otp` | 3 requests | 120 seconds |
+| `verify_otp` | 5 attempts | 300 seconds |
+| `register` | 5 attempts | 600 seconds |
+
+### Standard JSON Response Envelope
+```json
+{
+  "success": true,
+  "message": "Action message",
+  "data": {},
+  "timestamp": "2026-12-07T15:20:00+05:30"
+}
+```
+MD;
+
+$userPaths  = require __DIR__ . '/paths_user.php';
+$adminPaths = require __DIR__ . '/paths_admin.php';
+
+$spec = [
+    'openapi' => '3.0.3',
+    'info' => [
+        'title' => 'GoJatra Ride-Hailing API',
+        'version' => '1.0.0',
+        'description' => $intro,
+    ],
+    'servers' => [
+        ['url' => 'https://gojatra.in', 'description' => 'Production Server'],
+        ['url' => 'http://localhost/gojatra/back-end', 'description' => 'Local XAMPP Server'],
+    ],
+    'tags' => [
+        ['name' => 'User App - Onboarding', 'description' => 'Phone check, Dev OTP generation/verification, and customer registration'],
+        ['name' => 'User App - Auth & Session', 'description' => 'Password login, JWT token refresh, and token revocation'],
+        ['name' => 'User App - Profile', 'description' => 'Customer profile, emergency contact, wallet balance, and saved places'],
+        ['name' => 'Admin App - Auth', 'description' => 'Administrator login and profile management'],
+    ],
+    'components' => [
+        'securitySchemes' => [
+            'BearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'JWT'],
+        ],
+    ],
+    'paths' => array_merge($userPaths, $adminPaths),
+];
+
+echo json_encode($spec, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -1,100 +1,102 @@
 <?php
 /**
- * Shared JWT Utility Component (Core PHP HS256 Implementation)
+ * Simple Core PHP JWT & Auth Helpers
  */
 
-namespace Shared;
+function base64UrlEncode(string $data): string {
+    return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
 
-class JWT {
-    /**
-     * Base64Url Encode
-     */
-    public static function base64UrlEncode(string $data): string {
-        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+function base64UrlDecode(string $data): string {
+    return base64_decode(strtr($data, '-_', '+/'));
+}
+
+function generateToken(array $payload): string {
+    $config = require __DIR__ . '/../config/database.php';
+    $jwt = $config['jwt'];
+
+    $now = time();
+    $fullPayload = array_merge([
+        'iss' => $jwt['issuer'],
+        'iat' => $now,
+        'exp' => $now + $jwt['expiry_sec'],
+        'jti' => bin2hex(random_bytes(16)),
+    ], $payload);
+
+    $header64  = base64UrlEncode(json_encode(['typ' => 'JWT', 'alg' => 'HS256']));
+    $payload64 = base64UrlEncode(json_encode($fullPayload));
+    $sig64     = base64UrlEncode(hash_hmac('sha256', "$header64.$payload64", $jwt['secret'], true));
+
+    return "$header64.$payload64.$sig64";
+}
+
+function verifyToken(PDO $pdo, string $token): ?array {
+    $parts = explode('.', $token);
+    if (count($parts) !== 3) {
+        return null;
     }
 
-    /**
-     * Base64Url Decode
-     */
-    public static function base64UrlDecode(string $data): string {
-        return base64_decode(strtr($data, '-_', '+/'));
+    [$header64, $payload64, $sig64] = $parts;
+    $config = require __DIR__ . '/../config/database.php';
+    $expectedSig = base64UrlEncode(hash_hmac('sha256', "$header64.$payload64", $config['jwt']['secret'], true));
+
+    if (!hash_equals($expectedSig, $sig64)) {
+        return null;
     }
 
-    /**
-     * Generate signed JWT token
-     */
-    public static function encode(array $payload, ?int $expirySeconds = null): string {
-        $config = require __DIR__ . '/../config/database.php';
-        $jwtConfig = $config['jwt'];
-
-        $header = ['typ' => 'JWT', 'alg' => 'HS256'];
-        $now = time();
-        $ttl = $expirySeconds ?? (int)($jwtConfig['expiry_sec'] ?? 86400 * 30);
-
-        $tokenPayload = array_merge([
-            'iss' => $jwtConfig['issuer'] ?? 'gojatra-backend',
-            'iat' => $now,
-            'nbf' => $now,
-            'exp' => $now + $ttl,
-            'jti' => bin2hex(random_bytes(16)), // Unique JWT ID
-        ], $payload);
-
-        $base64Header  = self::base64UrlEncode(json_encode($header, JSON_UNESCAPED_SLASHES));
-        $base64Payload = self::base64UrlEncode(json_encode($tokenPayload, JSON_UNESCAPED_SLASHES));
-
-        $signature = hash_hmac('sha256', "{$base64Header}.{$base64Payload}", $jwtConfig['secret'], true);
-        $base64Signature = self::base64UrlEncode($signature);
-
-        return "{$base64Header}.{$base64Payload}.{$base64Signature}";
+    $payload = json_decode(base64UrlDecode($payload64), true);
+    if (!$payload || ($payload['exp'] ?? 0) < time()) {
+        return null;
     }
 
-    /**
-     * Verify signature and decode JWT payload
-     */
-    public static function decode(string $token): ?array {
-        $parts = explode('.', $token);
-        if (count($parts) !== 3) {
-            return null;
-        }
-
-        [$base64Header, $base64Payload, $base64Signature] = $parts;
-
-        $config = require __DIR__ . '/../config/database.php';
-        $secret = $config['jwt']['secret'];
-
-        // Verify HS256 signature
-        $expectedSignature = self::base64UrlEncode(
-            hash_hmac('sha256', "{$base64Header}.{$base64Payload}", $secret, true)
-        );
-
-        if (!hash_equals($expectedSignature, $base64Signature)) {
-            return null;
-        }
-
-        $payload = json_decode(self::base64UrlDecode($base64Payload), true);
-        if (!is_array($payload)) {
-            return null;
-        }
-
-        $now = time();
-
-        // Check expiration
-        if (isset($payload['exp']) && $payload['exp'] < $now) {
-            return null;
-        }
-
-        // Check not-before
-        if (isset($payload['nbf']) && $payload['nbf'] > $now) {
-            return null;
-        }
-
-        return $payload;
+    // Check if token was revoked on logout
+    $stmt = $pdo->prepare('SELECT id FROM revoked_tokens WHERE token_hash = ? LIMIT 1');
+    $stmt->execute([hash('sha256', $token)]);
+    if ($stmt->fetch()) {
+        return null;
     }
 
-    /**
-     * Calculate SHA-256 hash of token for safe storage/blacklisting
-     */
-    public static function hashToken(string $token): string {
-        return hash('sha256', $token);
+    return $payload;
+}
+
+function getBearerToken(): ?string {
+    $header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['Authorization'] ?? '';
+    if (!$header && function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        $header = $headers['Authorization'] ?? '';
     }
+    if (preg_match('/Bearer\s+(\S+)/i', $header, $matches)) {
+        return $matches[1];
+    }
+    return null;
+}
+
+function authenticate(PDO $pdo, ?string $requiredRole = null): array {
+    $token = getBearerToken();
+    if (!$token) {
+        sendResponse(false, 'Authentication token missing.', null, 401);
+    }
+
+    $user = verifyToken($pdo, $token);
+    if (!$user) {
+        sendResponse(false, 'Invalid, expired or revoked token.', null, 401);
+    }
+
+    if ($requiredRole !== null && ($user['role'] ?? '') !== $requiredRole) {
+        sendResponse(false, 'Access forbidden.', null, 403);
+    }
+
+    return $user;
+}
+
+function revokeToken(PDO $pdo, string $token, int $userId): void {
+    $parts = explode('.', $token);
+    if (count($parts) !== 3) {
+        return;
+    }
+    $payload = json_decode(base64UrlDecode($parts[1]), true);
+    $expiresAt = date('Y-m-d H:i:s', $payload['exp'] ?? (time() + 86400 * 30));
+
+    $stmt = $pdo->prepare('INSERT IGNORE INTO revoked_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)');
+    $stmt->execute([hash('sha256', $token), $userId, $expiresAt]);
 }

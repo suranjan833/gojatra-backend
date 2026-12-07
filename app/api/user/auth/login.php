@@ -1,35 +1,27 @@
 <?php
-
+/**
+ * User Password Login API (Fallback)
+ * Endpoint: POST /app/api/user/auth/login
+ */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 
-use Shared\Response;
-use Shared\Database;
-use Shared\Validator;
-use Shared\Auth;
-
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    Response::error('Method not allowed. Use POST.', 405);
+    sendResponse(false, 'Method not allowed. Use POST.', null, 405);
 }
 
-$input = Validator::getJsonInput();
-$validator = new Validator($input);
-
-if (
-    !$validator->validate([
-        'phone' => 'required|phone',
-        'password' => 'required',
-    ])
-) {
-    Response::validationError($validator->getErrors());
+$input = getJsonInput();
+$errors = validateFields($input, [
+    'phone'    => 'required|phone',
+    'password' => 'required',
+]);
+if (!empty($errors)) {
+    sendResponse(false, 'Validation failed.', null, 422, $errors);
 }
 
-$db = Database::getConnection();
-
-// Fetch customer user details
-$stmt = $db->prepare('
+$stmt = $pdo->prepare('
     SELECT u.id, u.name, u.email, u.phone, u.password_hash, u.role, u.status,
-           u.profile_photo, u.emergency_contact, w.balance as wallet_balance
+           u.profile_photo, u.emergency_contact, w.balance AS wallet_balance
     FROM users u
     LEFT JOIN wallets w ON u.id = w.user_id
     WHERE u.phone = ? AND u.role = "user"
@@ -38,35 +30,25 @@ $stmt = $db->prepare('
 $stmt->execute([trim($input['phone'])]);
 $user = $stmt->fetch();
 
-if (!$user || !password_verify($input['password'], $user['password_hash'])) {
-    Response::error('Invalid mobile number or password.', 401);
+if (!$user || empty($user['password_hash']) || !password_verify($input['password'], $user['password_hash'])) {
+    sendResponse(false, 'Invalid mobile number or password.', null, 401);
 }
 
-if ($user['status'] === 'suspended') {
-    Response::forbidden('Your account is suspended. Please contact customer support.');
+if ($user['status'] !== 'active') {
+    sendResponse(false, 'Your account is inactive or suspended. Please contact support.', null, 403);
 }
 
-if ($user['status'] === 'inactive') {
-    Response::forbidden('Your account is inactive. Please contact customer support.');
-}
-
-$token = Auth::generateToken([
-    'user_id' => (int) $user['id'],
-    'role' => 'user',
-    'phone' => $user['phone']
+$token = generateToken([
+    'user_id' => (int)$user['id'],
+    'role'    => 'user',
+    'phone'   => $user['phone'],
 ]);
 
-Response::success('User login successful.', [
-    'user' => [
-        'id' => (int) $user['id'],
-        'name' => $user['name'],
-        'email' => $user['email'],
-        'phone' => $user['phone'],
-        'role' => 'user',
-        'status' => $user['status'],
-        'profile_photo' => $user['profile_photo'],
-        'emergency_contact' => $user['emergency_contact'],
-        'wallet_balance' => (float) ($user['wallet_balance'] ?? 0.00),
-    ],
-    'token' => $token
+unset($user['password_hash']);
+$user['id'] = (int)$user['id'];
+$user['wallet_balance'] = (float)($user['wallet_balance'] ?? 0.00);
+
+sendResponse(true, 'User login successful.', [
+    'user'  => $user,
+    'token' => $token,
 ]);

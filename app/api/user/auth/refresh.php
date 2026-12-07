@@ -1,46 +1,35 @@
 <?php
 /**
- * User Token Refresh API
- * Endpoint: POST /app/api/user/auth/refresh.php
+ * Refresh JWT Token API
+ * Endpoint: POST /app/api/user/auth/refresh
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 
-use Shared\Response;
-use Shared\Auth;
-use Shared\Database;
-
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    Response::error('Method not allowed. Use POST.', 405);
+    sendResponse(false, 'Method not allowed. Use POST.', null, 405);
 }
 
-// Authenticate current valid token
-$authUser = Auth::authenticate('user');
-$currentToken = Auth::getBearerToken();
+$authUser = authenticate($pdo, 'user');
+$currentToken = getBearerToken();
 $userId = (int)$authUser['user_id'];
 
-// Check user status in database
-$db = Database::getConnection();
-$stmt = $db->prepare('SELECT id, phone, role, status FROM users WHERE id = ? AND role = "user" LIMIT 1');
+$stmt = $pdo->prepare('SELECT id, phone, role, status FROM users WHERE id = ? AND role = "user" LIMIT 1');
 $stmt->execute([$userId]);
 $user = $stmt->fetch();
 
 if (!$user || $user['status'] !== 'active') {
-    Response::forbidden('User account is not active or has been suspended.');
+    sendResponse(false, 'User account is not active or has been suspended.', null, 403);
 }
 
-// Revoke previous token
 if ($currentToken) {
-    Auth::revokeToken($currentToken, $userId);
+    revokeToken($pdo, $currentToken, $userId);
 }
 
-// Issue fresh token
-$newToken = Auth::generateToken([
+$newToken = generateToken([
     'user_id' => (int)$user['id'],
     'role'    => 'user',
-    'phone'   => $user['phone']
+    'phone'   => $user['phone'],
 ]);
 
-Response::success('Token refreshed successfully.', [
-    'token' => $newToken
-]);
+sendResponse(true, 'Token refreshed successfully.', ['token' => $newToken]);

@@ -1,0 +1,10 @@
+# Ignore local push script
+mera_push.sh
+mera_Push*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

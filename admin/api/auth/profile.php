@@ -3,20 +3,12 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 
-use Shared\Response;
-use Shared\Database;
-use Shared\Validator;
-use Shared\Auth;
-
-// Only admin users can access this endpoint
-$authAdmin = Auth::authenticate('admin');
+$authAdmin = authenticate($pdo, 'admin');
 $adminId = (int) $authAdmin['user_id'];
-$db = Database::getConnection();
-
 $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
-    $stmt = $db->prepare('
+    $stmt = $pdo->prepare('
         SELECT id, name, email, phone, role, status, profile_photo, created_at
         FROM users
         WHERE id = ? AND role = "admin"
@@ -26,35 +18,24 @@ if ($method === 'GET') {
     $admin = $stmt->fetch();
 
     if (!$admin) {
-        Response::error('Admin user not found.', 404);
+        sendResponse(false, 'Admin user not found.', null, 404);
     }
 
-    Response::success('Admin profile retrieved successfully.', [
-        'id' => (int) $admin['id'],
-        'name' => $admin['name'],
-        'email' => $admin['email'],
-        'phone' => $admin['phone'],
-        'role' => $admin['role'],
-        'status' => $admin['status'],
-        'profile_photo' => $admin['profile_photo'],
-        'created_at' => $admin['created_at'],
-    ]);
+    $admin['id'] = (int) $admin['id'];
+    sendResponse(true, 'Admin profile retrieved successfully.', $admin);
 }
 
 if ($method === 'PUT') {
-    $input = Validator::getJsonInput();
-    $validator = new Validator($input);
-
+    $input = getJsonInput();
     $rules = [];
-    if (isset($input['name'])) {
+    if (isset($input['name']))
         $rules['name'] = 'required|min:2';
-    }
-    if (isset($input['email'])) {
+    if (isset($input['email']))
         $rules['email'] = 'email';
-    }
 
-    if (!empty($rules) && !$validator->validate($rules)) {
-        Response::validationError($validator->getErrors());
+    $errors = !empty($rules) ? validateFields($input, $rules) : [];
+    if (!empty($errors)) {
+        sendResponse(false, 'Validation failed.', null, 422, $errors);
     }
 
     $fields = [];
@@ -66,26 +47,24 @@ if ($method === 'PUT') {
     }
 
     if (isset($input['email'])) {
-        $checkStmt = $db->prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1');
-        $checkStmt->execute([trim($input['email']), $adminId]);
-        if ($checkStmt->fetch()) {
-            Response::error('Email is already taken by another account.', 409);
+        $check = $pdo->prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1');
+        $check->execute([trim($input['email']), $adminId]);
+        if ($check->fetch()) {
+            sendResponse(false, 'Email is already taken by another account.', null, 409);
         }
-
         $fields[] = 'email = ?';
         $params[] = trim($input['email']);
     }
 
     if (empty($fields)) {
-        Response::error('No fields provided to update.', 400);
+        sendResponse(false, 'No fields provided to update.', null, 400);
     }
 
     $params[] = $adminId;
-    $sql = 'UPDATE users SET ' . implode(', ', $fields) . ' WHERE id = ?';
-    $updateStmt = $db->prepare($sql);
-    $updateStmt->execute($params);
+    $stmt = $pdo->prepare('UPDATE users SET ' . implode(', ', $fields) . ' WHERE id = ? AND role = "admin"');
+    $stmt->execute($params);
 
-    Response::success('Admin profile updated successfully.');
+    sendResponse(true, 'Admin profile updated successfully.');
 }
 
-Response::error('Method not allowed. Use GET or PUT.', 405);
+sendResponse(false, 'Method not allowed. Use GET or PUT.', null, 405);
