@@ -143,7 +143,7 @@ return [
     ],
     '/admin/api/terms/add' => [
         'post' => [
-            'tags' => ['Admin App - Content'],
+            'tags' => ['Admin App - Terms'],
             'operationId' => 'addTermsAndConditions',
             'summary' => 'Add Terms & Conditions (Admin)',
             'description' => 'Creates a new Terms & Conditions entry from the admin panel. Requires `role = admin` JWT token.',
@@ -186,9 +186,9 @@ return [
             ],
         ],
     ],
-    '/admin/api/terms/list' => [
+    '/admin/api/terms/show_term' => [
         'get' => [
-            'tags' => ['Admin App - Content'],
+            'tags' => ['Admin App - Terms'],
             'operationId' => 'listAdminTermsAndConditions',
             'summary' => 'Fetch Terms & Conditions (Admin)',
             'description' => 'Fetches Terms & Conditions for the admin panel. Supports optional `?id=1`, `?audience=all|user|rider`, and `?include_inactive=1`.',

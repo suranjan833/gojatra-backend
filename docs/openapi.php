@@ -118,7 +118,9 @@ $spec = [
         ['name' => 'User App - Onboarding', 'description' => 'Phone check, Dev OTP generation/verification, and customer registration'],
         ['name' => 'User App - Auth & Session', 'description' => 'Password login, JWT token refresh, and token revocation'],
         ['name' => 'User App - Profile', 'description' => 'Customer profile, emergency contact, wallet balance, and saved places'],
+        ['name' => 'User App - Terms', 'description' => 'Fetch active Terms & Conditions for the mobile app'],
         ['name' => 'Admin App - Auth', 'description' => 'Administrator login and profile management'],
+        ['name' => 'Admin App - Terms', 'description' => 'Add and fetch Terms & Conditions from the admin panel'],
     ],
     'components' => [
         'securitySchemes' => [

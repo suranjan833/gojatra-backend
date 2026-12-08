@@ -1,5 +1,6 @@
 # Ignore local push script
 mera_push.sh
+mera_push.ps1
 mera_Push*
 
 # OS & Editor files

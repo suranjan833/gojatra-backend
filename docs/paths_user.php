@@ -184,9 +184,9 @@ return [
             ],
         ],
     ],
-    '/app/api/user/terms/get' => [
+    '/app/api/user/terms/get_terms' => [
         'get' => [
-            'tags' => ['User App - Content'],
+            'tags' => ['User App - Terms'],
             'operationId' => 'getAppTermsAndConditions',
             'summary' => 'Fetch Terms & Conditions (App)',
             'description' => 'Fetches active Terms & Conditions for the mobile app. Supports optional `?audience=user|rider|all` (defaults to `user`, which includes `all`) and `?id=1`.',
