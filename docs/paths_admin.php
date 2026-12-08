@@ -4,29 +4,74 @@
  */
 
 return [
+    '/admin/api/auth/send_otp' => [
+        'post' => [
+            'tags' => ['Admin App - Auth'],
+            'operationId' => 'adminSendOtp',
+            'summary' => 'Admin Send Dev OTP (Email or Phone)',
+            'description' => 'Looks up an admin by email or phone and generates a 4-digit Dev OTP. Rate limited to 5 requests per 60 seconds.',
+            'requestBody' => $jsonBody(
+                ['identifier' => ['type' => 'string']],
+                ['identifier'],
+                ['identifier' => 'admin@gojatra.com']
+            ),
+            'responses' => [
+                '200' => $jsonRes('Admin Dev OTP generated', [
+                    'success' => true,
+                    'message' => 'Admin Dev OTP generated successfully.',
+                    'data' => ['identifier' => 'admin@gojatra.com', 'otp' => '4829', 'admin' => ['id' => 1, 'name' => 'Admin', 'email' => 'admin@gojatra.com', 'phone' => '9000000000']],
+                ]),
+                '404' => $jsonRes('Admin not found', ['success' => false, 'message' => 'Admin account not found with this email or phone.', 'data' => null]),
+                '429' => $err429,
+            ],
+        ],
+    ],
+    '/admin/api/auth/verify_otp' => [
+        'post' => [
+            'tags' => ['Admin App - Auth'],
+            'operationId' => 'adminVerifyOtp',
+            'summary' => 'Admin Verify Dev OTP (Email or Phone)',
+            'description' => 'Verifies the 4-digit Dev OTP for the admin email or phone and returns an `admin` JWT token.',
+            'requestBody' => $jsonBody(
+                ['identifier' => ['type' => 'string'], 'otp' => ['type' => 'string']],
+                ['identifier', 'otp'],
+                ['identifier' => 'admin@gojatra.com', 'otp' => '4829']
+            ),
+            'responses' => [
+                '200' => $jsonRes('Admin OTP verified', [
+                    'success' => true,
+                    'message' => 'Admin OTP verified. Login successful.',
+                    'data' => ['admin' => ['id' => 1, 'name' => 'Admin', 'email' => 'admin@gojatra.com', 'role' => 'admin'], 'token' => 'eyJ...'],
+                ]),
+                '400' => $jsonRes('Invalid OTP', ['success' => false, 'message' => 'Invalid or expired OTP. Please try again.', 'data' => null]),
+                '429' => $err429,
+            ],
+        ],
+    ],
     '/admin/api/auth/login' => [
         'post' => [
             'tags' => ['Admin App - Auth'],
             'operationId' => 'adminLogin',
-            'summary' => 'Admin OTP Login (Send or Verify Dev OTP)',
-            'description' => 'OTP-based admin login. Call with `phone` (or `username`) without `otp` to generate a 4-digit Dev OTP valid for 10 minutes; call again with `otp` (or call `/admin/api/auth/verify_otp`) to verify and receive an `admin` role JWT token.',
+            'summary' => 'Admin Login (Step 1: Email/Phone + Password -> Dev OTP)',
+            'description' => 'Step 1: Verifies admin email or phone and password, then generates a 4-digit Dev OTP. Verify via `/admin/api/auth/verify_otp` to get the JWT token.',
             'requestBody' => $jsonBody(
-                ['phone' => ['type' => 'string'], 'username' => ['type' => 'string'], 'otp' => ['type' => 'string']],
-                [],
-                ['phone' => '9000000000', 'otp' => '4829']
+                ['username' => ['type' => 'string'], 'password' => ['type' => 'string']],
+                ['username', 'password'],
+                ['username' => 'admin@gojatra.com', 'password' => 'Admin@123']
             ),
             'responses' => [
-                '200' => $jsonRes('Dev OTP sent or Admin login successful', [
+                '200' => $jsonRes('Credentials verified & Dev OTP generated', [
                     'success' => true,
-                    'message' => 'Admin login successful.',
+                    'message' => 'Credentials verified. Please verify OTP to complete login.',
                     'data' => [
-                        'admin' => ['id' => 1, 'name' => 'Admin', 'email' => 'admin@gojatra.com', 'phone' => '9000000000', 'role' => 'admin', 'status' => 'active'],
-                        'token' => 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...',
+                        'otp_required' => true,
+                        'identifier' => 'admin@gojatra.com',
+                        'phone' => '9000000000',
+                        'otp' => '4829',
                     ],
-                    'timestamp' => '2026-12-07T15:20:00+05:30',
+                    'timestamp' => '2026-12-08T16:55:00+05:30',
                 ]),
-                '400' => $jsonRes('Invalid or expired OTP', ['success' => false, 'message' => 'Invalid or expired OTP. Please try again.', 'data' => null]),
-                '404' => $jsonRes('Admin not found', ['success' => false, 'message' => 'Admin account not found.', 'data' => null]),
+                '401' => $jsonRes('Invalid credentials', ['success' => false, 'message' => 'Invalid admin credentials.', 'data' => null]),
                 '429' => $err429,
             ],
         ],

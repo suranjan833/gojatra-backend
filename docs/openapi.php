@@ -88,6 +88,23 @@ MD;
 $userPaths  = require __DIR__ . '/paths_user.php';
 $adminPaths = require __DIR__ . '/paths_admin.php';
 
+$host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+$isLocal = str_contains($host, 'localhost') || str_contains($host, '127.0.0.1');
+$servers = $isLocal
+    ? [
+        ['url' => 'http://localhost/gojatra/back-end', 'description' => 'Local XAMPP Server'],
+        ['url' => 'https://api.gojatra.in', 'description' => 'API Production Server'],
+        ['url' => 'https://admin.gojatra.in', 'description' => 'Admin Subdomain Server'],
+        ['url' => 'https://gojatra.in', 'description' => 'Main Domain Server'],
+    ]
+    : [
+        ['url' => 'https://' . $host, 'description' => 'Current Server'],
+        ['url' => 'https://api.gojatra.in', 'description' => 'API Production Server'],
+        ['url' => 'https://admin.gojatra.in', 'description' => 'Admin Subdomain Server'],
+        ['url' => 'https://gojatra.in', 'description' => 'Main Domain Server'],
+        ['url' => 'http://localhost/gojatra/back-end', 'description' => 'Local XAMPP Server'],
+    ];
+
 $spec = [
     'openapi' => '3.0.3',
     'info' => [
@@ -95,10 +112,7 @@ $spec = [
         'version' => '1.0.0',
         'description' => $intro,
     ],
-    'servers' => [
-        ['url' => 'https://gojatra.in', 'description' => 'Production Server'],
-        ['url' => 'http://localhost/gojatra/back-end', 'description' => 'Local XAMPP Server'],
-    ],
+    'servers' => $servers,
     'tags' => [
         ['name' => 'User App - Onboarding', 'description' => 'Phone check, Dev OTP generation/verification, and customer registration'],
         ['name' => 'User App - Auth & Session', 'description' => 'Password login, JWT token refresh, and token revocation'],

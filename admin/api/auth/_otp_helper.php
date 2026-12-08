@@ -10,11 +10,11 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 function findAdminByIdentifier(PDO $pdo, array $input): array
 {
     $phone = trim((string)($input['phone'] ?? ''));
-    $username = trim((string)($input['username'] ?? ''));
+    $username = trim((string)($input['username'] ?? $input['identifier'] ?? $input['email'] ?? ''));
 
     if ($phone === '' && $username === '') {
         sendResponse(false, 'Validation failed.', null, 422, [
-            'phone' => ['The phone or username field is required.'],
+            'identifier' => ['Email, phone, or username is required.'],
         ]);
     }
 

@@ -12,3 +12,7 @@ Thumbs.db
 # Database migrations & schema
 database/migrations/
 database/schema.sql
+*.sql
+
+# Archives
+*.zip

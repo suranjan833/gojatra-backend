@@ -1,10 +1,7 @@
 <?php
 /**
- * Admin OTP Login API
+ * Admin Login API (Step 1: Verify Email/Phone + Password -> Issue Dev OTP)
  * Endpoint: POST /admin/api/auth/login
- *
- * Step 1 (without `otp`): Sends/returns a 4-digit dev OTP for the admin account.
- * Step 2 (with `otp`): Verifies the OTP and returns the admin JWT token.
  */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
@@ -15,29 +12,46 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $input = getJsonInput();
-$otp = trim((string)($input['otp'] ?? ''));
+$identifier = trim((string)($input['username'] ?? $input['identifier'] ?? $input['email'] ?? $input['phone'] ?? ''));
+$password   = (string)($input['password'] ?? '');
+
+$errors = [];
+if ($identifier === '') $errors['identifier'][] = 'Email or phone number is required.';
+if ($password === '')   $errors['password'][]   = 'Password is required.';
+if (!empty($errors)) {
+    sendResponse(false, 'Validation failed.', null, 422, $errors);
+}
+
+// 429 Rate Limiter: Max 5 login attempts per 60 seconds
+checkRateLimit($pdo, 'admin_login', $identifier, 5, 60);
 
 try {
-    $admin = findAdminByIdentifier($pdo, $input);
+    $stmt = $pdo->prepare('
+        SELECT id, name, email, phone, password_hash, role, status
+        FROM users
+        WHERE (email = ? OR phone = ?) AND role = "admin"
+        LIMIT 1
+    ');
+    $stmt->execute([$identifier, $identifier]);
+    $admin = $stmt->fetch();
 
-    if ($otp === '') {
-        // 429 Rate Limiter: Max 5 OTP requests per 60 seconds
-        checkRateLimit($pdo, 'admin_send_otp', $admin['phone'], 5, 60);
-
-        $devOtp = issueAdminDevOtp($pdo, $admin['phone']);
-
-        sendResponse(true, 'Dev OTP sent. Please verify OTP to login.', [
-            'phone' => $admin['phone'],
-            'otp'   => $devOtp,
-        ]);
+    if (!$admin || empty($admin['password_hash']) || !password_verify($password, $admin['password_hash'])) {
+        sendResponse(false, 'Invalid admin credentials.', null, 401);
     }
 
-    $errors = validateFields(['otp' => $otp], ['otp' => 'required|min:4']);
-    if (!empty($errors)) {
-        sendResponse(false, 'Validation failed.', null, 422, $errors);
+    if ($admin['status'] !== 'active') {
+        sendResponse(false, 'Admin account is inactive or suspended.', null, 403);
     }
 
-    verifyAdminOtpAndRespond($pdo, $admin, $otp);
+    // Generate 4-digit Dev OTP (Step 2: verify via /admin/api/auth/verify_otp)
+    $otp = issueAdminDevOtp($pdo, $admin['phone']);
+
+    sendResponse(true, 'Credentials verified. Please verify OTP to complete login.', [
+        'otp_required' => true,
+        'identifier'   => $identifier,
+        'phone'        => $admin['phone'],
+        'otp'          => $otp,
+    ]);
 } catch (PDOException $e) {
     sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);
 }
