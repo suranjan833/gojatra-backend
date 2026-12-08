@@ -1,7 +1,5 @@
 <?php
-/**
- * Simple 429 Rate Limiter Helper
- */
+
 
 function checkRateLimit(PDO $pdo, string $action, string $identifier, int $maxAttempts = 5, int $seconds = 60): void {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';

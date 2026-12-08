@@ -349,14 +349,72 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin@gojatra.com\",\n  \"password\": \"adminPassword123\"\n}"
+              "raw": "{\n  \"phone\": \"9000000000\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/admin/api/auth/login.php",
               "host": ["{{base_url}}"],
               "path": ["admin", "api", "auth", "login.php"]
             },
-            "description": "Admin login endpoint requiring admin credentials."
+            "description": "Admin OTP login endpoint. Omit otp to receive a 4-digit dev OTP; include otp to verify and receive the admin JWT token."
+          }
+        },
+        {
+          "name": "2.1b Admin Verify OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set(\"admin_token\", res.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"9000000000\",\n  \"otp\": \"1234\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/auth/verify_otp.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "auth", "verify_otp.php"]
+            },
+            "description": "Verify admin dev OTP and issue admin JWT token."
+          }
+        },
+        {
+          "name": "2.1c Admin Resend OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"9000000000\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/auth/resend_otp.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "auth", "resend_otp.php"]
+            },
+            "description": "Resend a fresh 4-digit dev OTP for admin login."
           }
         },
         {
