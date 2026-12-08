@@ -184,4 +184,28 @@ return [
             ],
         ],
     ],
+    '/app/api/user/terms/get' => [
+        'get' => [
+            'tags' => ['User App - Content'],
+            'operationId' => 'getAppTermsAndConditions',
+            'summary' => 'Fetch Terms & Conditions (App)',
+            'description' => 'Fetches active Terms & Conditions for the mobile app. Supports optional `?audience=user|rider|all` (defaults to `user`, which includes `all`) and `?id=1`.',
+            'responses' => [
+                '200' => $jsonRes('Terms fetched', [
+                    'success' => true,
+                    'message' => 'Terms and conditions fetched successfully.',
+                    'data' => [
+                        [
+                            'id' => 1,
+                            'title' => 'GoJatra Terms & Conditions',
+                            'content' => 'By using GoJatra services...',
+                            'version' => '1.0',
+                            'audience' => 'all',
+                            'is_active' => true,
+                        ],
+                    ],
+                ]),
+            ],
+        ],
+    ],
 ];

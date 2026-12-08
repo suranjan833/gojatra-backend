@@ -9,10 +9,11 @@ Thumbs.db
 # Logs
 *.log
 
-# Database migrations & schema
+# Database migrations, schema & local credentials
 database/migrations/
 database/schema.sql
 *.sql
+config/database.txt
 
 # Archives
 *.zip

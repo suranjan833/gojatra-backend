@@ -141,4 +141,75 @@ return [
             ],
         ],
     ],
+    '/admin/api/terms/add' => [
+        'post' => [
+            'tags' => ['Admin App - Content'],
+            'operationId' => 'addTermsAndConditions',
+            'summary' => 'Add Terms & Conditions (Admin)',
+            'description' => 'Creates a new Terms & Conditions entry from the admin panel. Requires `role = admin` JWT token.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                [
+                    'title' => ['type' => 'string'],
+                    'content' => ['type' => 'string'],
+                    'version' => ['type' => 'string'],
+                    'audience' => ['type' => 'string', 'enum' => ['all', 'user', 'rider']],
+                    'is_active' => ['type' => 'boolean'],
+                    'replace_active' => ['type' => 'boolean'],
+                ],
+                ['title', 'content'],
+                [
+                    'title' => 'GoJatra Terms & Conditions',
+                    'content' => 'By using GoJatra services, you agree to comply with all platform rules and safety guidelines.',
+                    'version' => '1.0',
+                    'audience' => 'all',
+                    'is_active' => true,
+                    'replace_active' => true,
+                ]
+            ),
+            'responses' => [
+                '201' => $jsonRes('Terms added', [
+                    'success' => true,
+                    'message' => 'Terms and conditions added successfully.',
+                    'data' => [
+                        'id' => 1,
+                        'title' => 'GoJatra Terms & Conditions',
+                        'content' => 'By using GoJatra services...',
+                        'version' => '1.0',
+                        'audience' => 'all',
+                        'is_active' => true,
+                        'created_by' => 1,
+                    ],
+                ]),
+                '401' => $err401,
+                '422' => $err422,
+            ],
+        ],
+    ],
+    '/admin/api/terms/list' => [
+        'get' => [
+            'tags' => ['Admin App - Content'],
+            'operationId' => 'listAdminTermsAndConditions',
+            'summary' => 'Fetch Terms & Conditions (Admin)',
+            'description' => 'Fetches Terms & Conditions for the admin panel. Supports optional `?id=1`, `?audience=all|user|rider`, and `?include_inactive=1`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Terms fetched', [
+                    'success' => true,
+                    'message' => 'Terms and conditions fetched successfully.',
+                    'data' => [
+                        [
+                            'id' => 1,
+                            'title' => 'GoJatra Terms & Conditions',
+                            'content' => 'By using GoJatra services...',
+                            'version' => '1.0',
+                            'audience' => 'all',
+                            'is_active' => true,
+                        ],
+                    ],
+                ]),
+                '401' => $err401,
+            ],
+        ],
+    ],
 ];

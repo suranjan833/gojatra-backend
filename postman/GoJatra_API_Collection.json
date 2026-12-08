@@ -434,6 +434,68 @@
             },
             "description": "Admin profile endpoint strictly guarded by role = 'admin'."
           }
+        },
+        {
+          "name": "2.3 Add Terms & Conditions (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"GoJatra Terms & Conditions\",\n  \"content\": \"By using GoJatra services, you agree to our platform terms and safety guidelines.\",\n  \"version\": \"1.0\",\n  \"audience\": \"all\",\n  \"is_active\": true,\n  \"replace_active\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/terms/add.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "terms", "add.php"]
+            },
+            "description": "Add a new Terms & Conditions entry from Admin."
+          }
+        },
+        {
+          "name": "2.4 Fetch Terms & Conditions (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/api/terms/list.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "terms", "list.php"]
+            },
+            "description": "Fetch Terms & Conditions for Admin (supports ?audience=all|user|rider and ?include_inactive=1)."
+          }
+        },
+        {
+          "name": "2.5 Fetch Terms & Conditions (App)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/app/api/user/terms/get.php?audience=user",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "user", "terms", "get.php"],
+              "query": [
+                {
+                  "key": "audience",
+                  "value": "user"
+                }
+              ]
+            },
+            "description": "Fetch active Terms & Conditions for the mobile app."
+          }
         }
       ]
     }
