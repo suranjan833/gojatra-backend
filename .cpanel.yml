@@ -1,6 +1,6 @@
 ---
 deployment:
   tasks:
-    - export DEPLOYPATH=/home2/gojatra/admin.gojatra.in/
+    - export DEPLOYPATH=/home2/gojatra/api.gojatra.in/
     - /bin/cp -Rf admin app config docs shared $DEPLOYPATH
     - /bin/cp -f .htaccess index.php $DEPLOYPATH
