@@ -1,0 +1,24 @@
+name: Deploy to cPanel
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull & Deploy to api.gojatra.in via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          port: ${{ secrets.SSH_PORT }}
+          key: ${{ secrets.SSH_KEY }}
+          passphrase: ${{ secrets.SSH_PASSPHRASE }}
+          script: |
+            cd /home2/gojatra/repositories/gojatra-backend
+            git pull origin main
+            /bin/cp -Rf admin app config docs shared /home2/gojatra/api.gojatra.in/
+            /bin/cp -f .htaccess index.php /home2/gojatra/api.gojatra.in/
