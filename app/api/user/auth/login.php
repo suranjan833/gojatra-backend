@@ -1,8 +1,5 @@
 <?php
-/**
- * User Password Login API (Fallback)
- * Endpoint: POST /app/api/user/auth/login
- */
+
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 
@@ -12,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $input = getJsonInput();
 $errors = validateFields($input, [
-    'phone'    => 'required|phone',
+    'phone' => 'required|phone',
     'password' => 'required',
 ]);
 if (!empty($errors)) {
@@ -39,16 +36,16 @@ if ($user['status'] !== 'active') {
 }
 
 $token = generateToken([
-    'user_id' => (int)$user['id'],
-    'role'    => 'user',
-    'phone'   => $user['phone'],
+    'user_id' => (int) $user['id'],
+    'role' => 'user',
+    'phone' => $user['phone'],
 ]);
 
 unset($user['password_hash']);
-$user['id'] = (int)$user['id'];
-$user['wallet_balance'] = (float)($user['wallet_balance'] ?? 0.00);
+$user['id'] = (int) $user['id'];
+$user['wallet_balance'] = (float) ($user['wallet_balance'] ?? 0.00);
 
 sendResponse(true, 'User login successful.', [
-    'user'  => $user,
+    'user' => $user,
     'token' => $token,
 ]);

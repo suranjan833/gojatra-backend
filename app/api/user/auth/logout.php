@@ -1,8 +1,5 @@
 <?php
-/**
- * User Logout API (Revokes JWT Token)
- * Endpoint: POST /app/api/user/auth/logout
- */
+
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 
@@ -14,7 +11,7 @@ $authUser = authenticate($pdo, 'user');
 $token = getBearerToken();
 
 if ($token) {
-    revokeToken($pdo, $token, (int)$authUser['user_id']);
+    revokeToken($pdo, $token, (int) $authUser['user_id']);
 }
 
 sendResponse(true, 'User logged out successfully. Token revoked.');
