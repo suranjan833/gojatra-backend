@@ -4,28 +4,6 @@
  */
 
 return [
-    '/admin/api/auth/send_otp' => [
-        'post' => [
-            'tags' => ['Admin App - Auth'],
-            'operationId' => 'adminSendOtp',
-            'summary' => 'Admin Send Dev OTP (Email or Phone)',
-            'description' => 'Looks up an admin by email or phone and generates a 4-digit Dev OTP. Rate limited to 5 requests per 60 seconds.',
-            'requestBody' => $jsonBody(
-                ['identifier' => ['type' => 'string']],
-                ['identifier'],
-                ['identifier' => 'admin@gojatra.com']
-            ),
-            'responses' => [
-                '200' => $jsonRes('Admin Dev OTP generated', [
-                    'success' => true,
-                    'message' => 'Admin Dev OTP generated successfully.',
-                    'data' => ['identifier' => 'admin@gojatra.com', 'otp' => '4829', 'admin' => ['id' => 1, 'name' => 'Admin', 'email' => 'admin@gojatra.com', 'phone' => '9000000000']],
-                ]),
-                '404' => $jsonRes('Admin not found', ['success' => false, 'message' => 'Admin account not found with this email or phone.', 'data' => null]),
-                '429' => $err429,
-            ],
-        ],
-    ],
     '/admin/api/auth/verify_otp' => [
         'post' => [
             'tags' => ['Admin App - Auth'],
