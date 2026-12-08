@@ -4,34 +4,12 @@
  */
 
 return [
-    '/admin/api/auth/verify_otp' => [
-        'post' => [
-            'tags' => ['Admin App - Auth'],
-            'operationId' => 'adminVerifyOtp',
-            'summary' => 'Admin Verify Dev OTP (Email or Phone)',
-            'description' => 'Verifies the 4-digit Dev OTP for the admin email or phone and returns an `admin` JWT token.',
-            'requestBody' => $jsonBody(
-                ['identifier' => ['type' => 'string'], 'otp' => ['type' => 'string']],
-                ['identifier', 'otp'],
-                ['identifier' => 'admin@gojatra.com', 'otp' => '4829']
-            ),
-            'responses' => [
-                '200' => $jsonRes('Admin OTP verified', [
-                    'success' => true,
-                    'message' => 'Admin OTP verified. Login successful.',
-                    'data' => ['admin' => ['id' => 1, 'name' => 'Admin', 'email' => 'admin@gojatra.com', 'role' => 'admin'], 'token' => 'eyJ...'],
-                ]),
-                '400' => $jsonRes('Invalid OTP', ['success' => false, 'message' => 'Invalid or expired OTP. Please try again.', 'data' => null]),
-                '429' => $err429,
-            ],
-        ],
-    ],
     '/admin/api/auth/login' => [
         'post' => [
             'tags' => ['Admin App - Auth'],
-            'operationId' => 'adminLogin',
-            'summary' => 'Admin Login (Step 1: Email/Phone + Password -> Dev OTP)',
-            'description' => 'Step 1: Verifies admin email or phone and password, then generates a 4-digit Dev OTP. Verify via `/admin/api/auth/verify_otp` to get the JWT token.',
+            'operationId' => 'adminLoginStep1',
+            'summary' => '1. Admin Login (Email/Phone + Password -> Dev OTP)',
+            'description' => 'Step 1: Admin enters email/phone (`username`) and `password`. Returns a 4-digit Dev OTP to verify in Step 3.',
             'requestBody' => $jsonBody(
                 ['username' => ['type' => 'string'], 'password' => ['type' => 'string']],
                 ['username', 'password'],
@@ -47,9 +25,31 @@ return [
                         'phone' => '9000000000',
                         'otp' => '4829',
                     ],
-                    'timestamp' => '2026-12-08T16:55:00+05:30',
+                    'timestamp' => '2026-12-08T17:55:00+05:30',
                 ]),
                 '401' => $jsonRes('Invalid credentials', ['success' => false, 'message' => 'Invalid admin credentials.', 'data' => null]),
+                '429' => $err429,
+            ],
+        ],
+    ],
+    '/admin/api/auth/resend_otp' => [
+        'post' => [
+            'tags' => ['Admin App - Auth'],
+            'operationId' => 'adminResendOtp',
+            'summary' => '2. Admin Resend OTP (Optional)',
+            'description' => 'Step 2 (Optional): Invalidates previous unverified OTPs and generates a fresh 4-digit Dev OTP. Rate limited to 3 requests per 120 seconds.',
+            'requestBody' => $jsonBody(
+                ['username' => ['type' => 'string']],
+                ['username'],
+                ['username' => 'admin@gojatra.com']
+            ),
+            'responses' => [
+                '200' => $jsonRes('Fresh OTP sent', [
+                    'success' => true,
+                    'message' => 'A fresh OTP has been sent.',
+                    'data' => ['phone' => '9000000000', 'otp' => '9173'],
+                ]),
+                '404' => $jsonRes('Admin not found', ['success' => false, 'message' => 'Admin account not found.', 'data' => null]),
                 '429' => $err429,
             ],
         ],
@@ -57,13 +57,13 @@ return [
     '/admin/api/auth/verify_otp' => [
         'post' => [
             'tags' => ['Admin App - Auth'],
-            'operationId' => 'verifyAdminOtp',
-            'summary' => 'Verify Admin OTP',
-            'description' => 'Verifies the 4-digit Dev OTP for an admin account (`phone` or `username`) and returns an `admin` role JWT token. Rate limited to 5 attempts per 300 seconds.',
+            'operationId' => 'adminVerifyOtp',
+            'summary' => '3. Admin Verify OTP (Complete Login -> JWT)',
+            'description' => 'Step 3: Verifies the 4-digit Dev OTP for the admin (`username` or `phone`) and returns the `admin` JWT token.',
             'requestBody' => $jsonBody(
-                ['phone' => ['type' => 'string'], 'username' => ['type' => 'string'], 'otp' => ['type' => 'string']],
-                ['otp'],
-                ['phone' => '9000000000', 'otp' => '4829']
+                ['username' => ['type' => 'string'], 'otp' => ['type' => 'string']],
+                ['username', 'otp'],
+                ['username' => 'admin@gojatra.com', 'otp' => '4829']
             ),
             'responses' => [
                 '200' => $jsonRes('Admin login successful', [
@@ -79,33 +79,11 @@ return [
             ],
         ],
     ],
-    '/admin/api/auth/resend_otp' => [
-        'post' => [
-            'tags' => ['Admin App - Auth'],
-            'operationId' => 'resendAdminOtp',
-            'summary' => 'Resend Admin Dev OTP',
-            'description' => 'Invalidates previous unverified OTPs and generates a fresh 4-digit Dev OTP for the admin account. Rate limited to 3 requests per 120 seconds.',
-            'requestBody' => $jsonBody(
-                ['phone' => ['type' => 'string'], 'username' => ['type' => 'string']],
-                [],
-                ['phone' => '9000000000']
-            ),
-            'responses' => [
-                '200' => $jsonRes('Fresh OTP sent', [
-                    'success' => true,
-                    'message' => 'A fresh OTP has been sent.',
-                    'data' => ['phone' => '9000000000', 'otp' => '9173'],
-                ]),
-                '404' => $jsonRes('Admin not found', ['success' => false, 'message' => 'Admin account not found.', 'data' => null]),
-                '429' => $err429,
-            ],
-        ],
-    ],
     '/admin/api/auth/profile' => [
         'get' => [
             'tags' => ['Admin App - Auth'],
             'operationId' => 'getAdminProfile',
-            'summary' => 'Get Admin Profile',
+            'summary' => '4. Get Admin Profile',
             'description' => 'Returns the authenticated admin profile. Requires `role = admin` JWT token.',
             'security' => [['BearerAuth' => []]],
             'responses' => [
@@ -138,7 +116,7 @@ return [
         'get' => [
             'tags' => ['Admin App - Auth'],
             'operationId' => 'getAdminRoles',
-            'summary' => 'Fetch Admin Roles & Permissions',
+            'summary' => '5. Fetch Admin Roles & Permissions',
             'description' => 'Fetches all admin roles (Super Admin, Manager, Support) along with their assigned permissions. Admin only. Supports optional `?id=1`, `?slug=manager`, or `?include_inactive=1`.',
             'security' => [['BearerAuth' => []]],
             'responses' => [

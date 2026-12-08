@@ -17,7 +17,7 @@
 <body>
     <script
         id="api-reference"
-        data-url="./openapi.php"
+        data-url="./openapi.php?v=<?php echo filemtime(__DIR__ . '/paths_admin.php'); ?>"
         data-configuration='<?php echo json_encode([
             'theme' => 'default',
             'layout' => 'modern',

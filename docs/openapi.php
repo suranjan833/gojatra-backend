@@ -5,6 +5,7 @@
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 $err401 = [
     'description' => 'Unauthorized — Missing, invalid, or revoked JWT token',
