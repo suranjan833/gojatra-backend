@@ -111,4 +111,33 @@ return [
             ],
         ],
     ],
+    '/admin/api/roles/list' => [
+        'get' => [
+            'tags' => ['Admin App - Auth'],
+            'operationId' => 'getAdminRoles',
+            'summary' => 'Fetch Admin Roles & Permissions',
+            'description' => 'Fetches all admin roles (Super Admin, Manager, Support) along with their assigned permissions. Admin only. Supports optional `?id=1`, `?slug=manager`, or `?include_inactive=1`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Admin roles fetched', [
+                    'success' => true,
+                    'message' => 'Admin roles fetched successfully.',
+                    'data' => [
+                        [
+                            'id' => 1,
+                            'name' => 'Super Admin',
+                            'slug' => 'super_admin',
+                            'description' => 'Full system access with all permissions',
+                            'is_active' => true,
+                            'permissions' => [
+                                ['id' => 1, 'name' => 'View Users', 'slug' => 'users.view', 'module' => 'users'],
+                                ['id' => 8, 'name' => 'Manage Roles & Permissions', 'slug' => 'roles.manage', 'module' => 'roles'],
+                            ],
+                        ],
+                    ],
+                ]),
+                '401' => $err401,
+            ],
+        ],
+    ],
 ];

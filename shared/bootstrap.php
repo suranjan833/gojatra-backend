@@ -14,8 +14,8 @@ if (($config['app']['env'] ?? 'development') === 'development') {
 }
 
 require_once __DIR__ . '/utils.php';
+handleCors();
+
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/jwt.php';
 require_once __DIR__ . '/rate_limit.php';
-
-handleCors();
