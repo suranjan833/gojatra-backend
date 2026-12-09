@@ -436,6 +436,28 @@
           }
         },
         {
+          "name": "2.2b Admin Change / Forget Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"current_password\": \"Admin@123\",\n  \"new_password\": \"NewAdmin@123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/auth/forget_password.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "auth", "forget_password.php"]
+            },
+            "description": "Verifies admin user_id and current_password, then updates to new_password."
+          }
+        },
+        {
           "name": "2.3 Add Terms & Conditions (Admin)",
           "request": {
             "method": "POST",

@@ -212,4 +212,28 @@ return [
             ],
         ],
     ],
+    '/admin/api/auth/forget_password' => [
+        'post' => [
+            'tags' => ['Admin App - Auth'],
+            'operationId' => 'adminForgetPassword',
+            'summary' => '6. Admin Change / Forget Password',
+            'description' => 'Verifies `user_id` and `current_password` for an admin account, then updates the password to `new_password` (also accepts `change_password`). Rate limited to 5 attempts per 300 seconds.',
+            'requestBody' => $jsonBody(
+                [
+                    'user_id' => ['type' => 'integer'],
+                    'current_password' => ['type' => 'string'],
+                    'new_password' => ['type' => 'string'],
+                ],
+                ['user_id', 'current_password', 'new_password'],
+                ['user_id' => 1, 'current_password' => 'Admin@123', 'new_password' => 'NewAdmin@123']
+            ),
+            'responses' => [
+                '200' => $jsonRes('Password changed', ['success' => true, 'message' => 'Password changed successfully.', 'data' => null]),
+                '401' => $jsonRes('Wrong current password', ['success' => false, 'message' => 'Current password is incorrect.', 'data' => null]),
+                '404' => $jsonRes('Admin not found', ['success' => false, 'message' => 'Admin account not found.', 'data' => null]),
+                '422' => $err422,
+                '429' => $err429,
+            ],
+        ],
+    ],
 ];
