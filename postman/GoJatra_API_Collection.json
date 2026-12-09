@@ -484,21 +484,15 @@
           }
         },
         {
-          "name": "2.4 Fetch Terms & Conditions (Admin)",
+          "name": "2.4 Fetch Terms & Conditions (Public)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{admin_token}}"
-              }
-            ],
             "url": {
-              "raw": "{{base_url}}/admin/api/terms/list.php",
+              "raw": "{{base_url}}/admin/api/terms/show_term.php",
               "host": ["{{base_url}}"],
-              "path": ["admin", "api", "terms", "list.php"]
+              "path": ["admin", "api", "terms", "show_term.php"]
             },
-            "description": "Fetch Terms & Conditions for Admin (supports ?audience=all|user|rider and ?include_inactive=1)."
+            "description": "Fetch Terms & Conditions without token (supports ?audience=all|user|rider and ?include_inactive=1)."
           }
         },
         {
@@ -517,6 +511,28 @@
               ]
             },
             "description": "Fetch active Terms & Conditions for the mobile app."
+          }
+        },
+        {
+          "name": "2.6 Fetch All Users with Details (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/api/users/list.php?page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "users", "list.php"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Fetch paginated customer users with wallet balance, ride counts, and saved addresses."
           }
         }
       ]

@@ -121,6 +121,7 @@ $spec = [
         ['name' => 'User App - Terms', 'description' => 'Fetch active Terms & Conditions for the mobile app'],
         ['name' => 'Admin App - Auth', 'description' => 'Administrator login and profile management'],
         ['name' => 'Admin App - Terms', 'description' => 'Add and fetch Terms & Conditions from the admin panel'],
+        ['name' => 'Admin App - Users', 'description' => 'Fetch all customer users with wallet, ride counts, and saved addresses'],
     ],
     'components' => [
         'securitySchemes' => [

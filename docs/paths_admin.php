@@ -191,8 +191,7 @@ return [
             'tags' => ['Admin App - Terms'],
             'operationId' => 'listAdminTermsAndConditions',
             'summary' => 'Fetch Terms & Conditions (Admin)',
-            'description' => 'Fetches Terms & Conditions for the admin panel. Supports optional `?id=1`, `?audience=all|user|rider`, and `?include_inactive=1`.',
-            'security' => [['BearerAuth' => []]],
+            'description' => 'Fetches Terms & Conditions (public, no token required). Supports optional `?id=1`, `?audience=all|user|rider`, and `?include_inactive=1`.',
             'responses' => [
                 '200' => $jsonRes('Terms fetched', [
                     'success' => true,
@@ -208,7 +207,6 @@ return [
                         ],
                     ],
                 ]),
-                '401' => $err401,
             ],
         ],
     ],
@@ -233,6 +231,39 @@ return [
                 '404' => $jsonRes('Admin not found', ['success' => false, 'message' => 'Admin account not found.', 'data' => null]),
                 '422' => $err422,
                 '429' => $err429,
+            ],
+        ],
+    ],
+    '/admin/api/users/list' => [
+        'get' => [
+            'tags' => ['Admin App - Users'],
+            'operationId' => 'getAdminUsersList',
+            'summary' => 'Fetch All Users with Details',
+            'description' => 'Fetches paginated customer users (`role = user`) with wallet balance, ride counts, and saved addresses. Admin only. Supports `?id=`, `?status=`, `?search=`, `?page=1&limit=20`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Users fetched', [
+                    'success' => true,
+                    'message' => 'Users fetched successfully.',
+                    'data' => [
+                        'users' => [[
+                            'id' => 1,
+                            'name' => 'Rahul Sharma',
+                            'email' => 'rahul@example.com',
+                            'phone' => '9876543210',
+                            'role' => 'user',
+                            'status' => 'active',
+                            'emergency_contact' => '9876543299',
+                            'wallet_balance' => 150.0,
+                            'total_rides' => 5,
+                            'completed_rides' => 4,
+                            'saved_addresses' => [],
+                            'created_at' => '2026-12-07 15:20:00',
+                        ]],
+                        'pagination' => ['total' => 1, 'page' => 1, 'limit' => 20, 'total_pages' => 1],
+                    ],
+                ]),
+                '401' => $err401,
             ],
         ],
     ],

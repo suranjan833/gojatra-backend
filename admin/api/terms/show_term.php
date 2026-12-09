@@ -12,8 +12,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
 }
 
-authenticate($pdo, 'admin');
-
 try {
     $terms = fetchTermsAndConditions($pdo, true, $_GET);
     sendResponse(true, 'Terms and conditions fetched successfully.', $terms);
