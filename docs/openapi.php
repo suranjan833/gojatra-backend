@@ -86,8 +86,10 @@ Authorization: Bearer <your_jwt_token>
 ```
 MD;
 
-$userPaths  = require __DIR__ . '/paths_user.php';
-$adminPaths = require __DIR__ . '/paths_admin.php';
+$userPaths        = require __DIR__ . '/paths_user.php';
+$riderPaths       = require __DIR__ . '/paths_rider.php';
+$adminPaths       = require __DIR__ . '/paths_admin.php';
+$adminManagePaths = require __DIR__ . '/paths_admin_manage.php';
 
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $isLocal = str_contains($host, 'localhost') || str_contains($host, '127.0.0.1');
@@ -119,16 +121,20 @@ $spec = [
         ['name' => 'User App - Auth & Session', 'description' => 'Password login, JWT token refresh, and token revocation'],
         ['name' => 'User App - Profile', 'description' => 'Customer profile, emergency contact, wallet balance, and saved places'],
         ['name' => 'User App - Terms', 'description' => 'Fetch active Terms & Conditions for the mobile app'],
+        ['name' => 'Rider App - Onboarding', 'description' => 'Rider phone check, OTP verification, and profile/vehicle setup'],
+        ['name' => 'Rider App - KYC', 'description' => 'Incremental selfie/document upload, progress resume, and final submit'],
+        ['name' => 'Rider App - Dashboard', 'description' => 'Real-time rider stats, KYC status, and online/offline toggle'],
         ['name' => 'Admin App - Auth', 'description' => 'Administrator login and profile management'],
         ['name' => 'Admin App - Terms', 'description' => 'Add and fetch Terms & Conditions from the admin panel'],
         ['name' => 'Admin App - Users', 'description' => 'Fetch all customer users with wallet, ride counts, and saved addresses'],
+        ['name' => 'Admin App - Riders', 'description' => 'Fetch riders with documents and approve, reject with reason, or block'],
     ],
     'components' => [
         'securitySchemes' => [
             'BearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'JWT'],
         ],
     ],
-    'paths' => array_merge($userPaths, $adminPaths),
+    'paths' => array_merge($userPaths, $riderPaths, $adminPaths, $adminManagePaths),
 ];
 
 echo json_encode($spec, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

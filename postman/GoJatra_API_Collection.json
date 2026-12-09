@@ -30,6 +30,16 @@
       "key": "admin_token",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "rider_phone",
+      "value": "8334001120",
+      "type": "string"
+    },
+    {
+      "key": "rider_token",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -533,6 +543,179 @@
               ]
             },
             "description": "Fetch paginated customer users with wallet balance, ride counts, and saved addresses."
+          }
+        },
+        {
+          "name": "2.7 Fetch Riders with Documents (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/api/riders/list.php?page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "riders", "list.php"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Fetch riders with profile, vehicle info, selfie, and all submitted KYC documents."
+          }
+        },
+        {
+          "name": "2.8 Review Rider (Approve / Reject / Block)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rider_id\": 2,\n  \"action\": \"approve\",\n  \"reason\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/riders/review.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "riders", "review.php"]
+            },
+            "description": "Approve, reject (with reason), block (with reason), or unblock a rider."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Rider App - Onboarding, KYC & Dashboard",
+      "description": "Captain / Partner flow: Check Phone -> Verify OTP -> Register Profile -> Incremental KYC Upload -> Resume Status -> Submit -> Live Dashboard.",
+      "item": [
+        {
+          "name": "3.1 Check Rider & Send Dev OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.otp) {",
+                  "    pm.collectionVariables.set('dev_otp', res.data.otp);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"{{rider_phone}}\"\n}" },
+            "url": {
+              "raw": "{{base_url}}/app/api/rider/auth/check_rider.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "rider", "auth", "check_rider.php"]
+            }
+          }
+        },
+        {
+          "name": "3.2 Verify Rider OTP (Issue JWT & Resume Step)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('rider_token', res.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"{{rider_phone}}\",\n  \"otp\": \"{{dev_otp}}\"\n}" },
+            "url": {
+              "raw": "{{base_url}}/app/api/rider/auth/verify_otp.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "rider", "auth", "verify_otp.php"]
+            }
+          }
+        },
+        {
+          "name": "3.3 Register Rider Profile & Vehicle",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{rider_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Subhashish Das\",\n  \"dob\": \"15/08/1996\",\n  \"emergency_contact\": \"9831098765\",\n  \"vehicle_type\": \"bike\",\n  \"vehicle_number\": \"WB 02 AJ 4492\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/rider/auth/register_profile.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "rider", "auth", "register_profile.php"]
+            }
+          }
+        },
+        {
+          "name": "3.4 Upload KYC Document or Selfie",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{rider_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"dl\",\n  \"doc_number\": \"DL-WB-2018-0094821\",\n  \"file_url\": \"uploads/riders/demo/dl.jpg\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/app/api/rider/kyc/upload.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "rider", "kyc", "upload.php"]
+            }
+          }
+        },
+        {
+          "name": "3.5 Get KYC Progress / Resume Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{rider_token}}" }],
+            "url": {
+              "raw": "{{base_url}}/app/api/rider/kyc/status.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "rider", "kyc", "status.php"]
+            }
+          }
+        },
+        {
+          "name": "3.6 Final Submit KYC",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{rider_token}}" }],
+            "url": {
+              "raw": "{{base_url}}/app/api/rider/kyc/submit.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "rider", "kyc", "submit.php"]
+            }
+          }
+        },
+        {
+          "name": "3.7 Rider Live Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{rider_token}}" }],
+            "url": {
+              "raw": "{{base_url}}/app/api/rider/dashboard/home.php",
+              "host": ["{{base_url}}"],
+              "path": ["app", "api", "rider", "dashboard", "home.php"]
+            }
           }
         }
       ]
