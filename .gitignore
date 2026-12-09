@@ -17,3 +17,6 @@ config/database.txt
 
 # Archives
 *.zip
+
+# GitHub workflow
+.github/workflows/deploy.yml
