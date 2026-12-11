@@ -91,4 +91,70 @@ return [
             ],
         ],
     ],
+    '/admin/api/vehicles/list' => [
+        'get' => [
+            'tags' => ['Admin App - Vehicles'],
+            'operationId' => 'getAdminVehicleCategories',
+            'summary' => 'Fetch Vehicle Categories (Admin)',
+            'description' => 'Fetches all vehicle categories with fare rates and `is_coming_soon` flag. Supports `?id=` and `?include_inactive=1`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Categories fetched', ['success' => true, 'message' => 'Vehicle categories fetched successfully.', 'data' => [['id' => 1, 'name' => 'Go Bike', 'slug' => 'bike', 'base_fare' => 20, 'per_km_rate' => 8, 'is_coming_soon' => false, 'is_active' => true]]]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/admin/api/vehicles/add' => [
+        'post' => [
+            'tags' => ['Admin App - Vehicles'],
+            'operationId' => 'addAdminVehicleCategory',
+            'summary' => 'Add Vehicle Category (Admin)',
+            'description' => 'Creates a new vehicle category with fare rates and optional `is_coming_soon` flag.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['name' => ['type' => 'string'], 'base_fare' => ['type' => 'number'], 'per_km_rate' => ['type' => 'number'], 'is_coming_soon' => ['type' => 'boolean']],
+                ['name'],
+                ['name' => 'Go XL', 'slug' => 'xl', 'base_fare' => 80, 'per_km_rate' => 22, 'per_minute_rate' => 2.5, 'min_fare' => 100, 'capacity' => 6, 'is_coming_soon' => true]
+            ),
+            'responses' => [
+                '201' => $jsonRes('Category added', ['success' => true, 'message' => 'Vehicle category added successfully.', 'data' => ['id' => 5, 'name' => 'Go XL', 'slug' => 'xl', 'is_coming_soon' => true]]),
+                '401' => $err401,
+                '409' => $jsonRes('Slug conflict', ['success' => false, 'message' => 'A vehicle category with this slug already exists.', 'data' => null]),
+            ],
+        ],
+    ],
+    '/admin/api/vehicles/edit' => [
+        'put' => [
+            'tags' => ['Admin App - Vehicles'],
+            'operationId' => 'editAdminVehicleCategory',
+            'summary' => 'Edit Vehicle Category (Admin)',
+            'description' => 'Updates vehicle category name, fare rates, `is_coming_soon`, or `is_active` by `id`. Supports `PUT` or `POST`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'per_km_rate' => ['type' => 'number'], 'is_coming_soon' => ['type' => 'boolean']],
+                ['id'],
+                ['id' => 3, 'per_km_rate' => 18, 'is_coming_soon' => false]
+            ),
+            'responses' => [
+                '200' => $jsonRes('Category updated', ['success' => true, 'message' => 'Vehicle category updated successfully.', 'data' => ['id' => 3, 'name' => 'Go Cab', 'per_km_rate' => 18]]),
+                '401' => $err401,
+                '404' => $jsonRes('Not found', ['success' => false, 'message' => 'Vehicle category not found.', 'data' => null]),
+            ],
+        ],
+    ],
+    '/admin/api/vehicles/delete' => [
+        'delete' => [
+            'tags' => ['Admin App - Vehicles'],
+            'operationId' => 'deleteAdminVehicleCategory',
+            'summary' => 'Delete Vehicle Category (Admin)',
+            'description' => 'Deletes a vehicle category by `id` (JSON body or `?id=`). Supports `DELETE` or `POST`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(['id' => ['type' => 'integer']], ['id'], ['id' => 5]),
+            'responses' => [
+                '200' => $jsonRes('Category deleted', ['success' => true, 'message' => 'Vehicle category deleted successfully.', 'data' => ['id' => 5]]),
+                '401' => $err401,
+                '404' => $jsonRes('Not found', ['success' => false, 'message' => 'Vehicle category not found.', 'data' => null]),
+            ],
+        ],
+    ],
 ];

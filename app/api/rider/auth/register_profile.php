@@ -38,10 +38,6 @@ $errors = validateFields([
     'vehicle_number'    => 'required|min:4',
 ]);
 
-$allowedVehicles = ['bike', 'auto', 'cab', 'parcel', 'cab_economy', 'cab_premium'];
-if ($vehicleType !== '' && !in_array($vehicleType, $allowedVehicles, true)) {
-    $errors['vehicle_type'][] = 'Vehicle type must be bike, auto, cab, or parcel.';
-}
 if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     $errors['email'][] = 'Valid email address is required.';
 }
@@ -50,6 +46,22 @@ if (!empty($errors)) {
 }
 
 try {
+    // Validate vehicle_type dynamically against vehicle_categories
+    $catStmt = $pdo->prepare('SELECT id, name, is_coming_soon, is_active FROM vehicle_categories WHERE slug = ? LIMIT 1');
+    $catStmt->execute([$vehicleType]);
+    $category = $catStmt->fetch();
+
+    if (!$category || !(int)$category['is_active']) {
+        sendResponse(false, 'Selected vehicle category is not available.', null, 422, [
+            'vehicle_type' => ['Invalid or inactive vehicle category.'],
+        ]);
+    }
+    if ((int)$category['is_coming_soon'] === 1) {
+        sendResponse(false, "{$category['name']} is coming soon and not open for registration yet.", null, 422, [
+            'vehicle_type' => ['This vehicle category is coming soon.'],
+        ]);
+    }
+
     // Check vehicle number uniqueness for other riders
     $vehCheck = $pdo->prepare('SELECT id FROM rider_profiles WHERE vehicle_number = ? AND user_id != ? LIMIT 1');
     $vehCheck->execute([$vehicleNumber, $riderId]);

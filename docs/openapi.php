@@ -128,6 +128,7 @@ $spec = [
         ['name' => 'Admin App - Terms', 'description' => 'Add and fetch Terms & Conditions from the admin panel'],
         ['name' => 'Admin App - Users', 'description' => 'Fetch all customer users with wallet, ride counts, and saved addresses'],
         ['name' => 'Admin App - Riders', 'description' => 'Fetch riders with documents and approve, reject with reason, or block'],
+        ['name' => 'Admin App - Vehicles', 'description' => 'Add, edit, delete vehicle categories, fare rates, and coming soon status'],
     ],
     'components' => [
         'securitySchemes' => [
