@@ -15,26 +15,31 @@ authenticate($pdo, 'admin');
 
 $input = getJsonInput();
 $errors = validateFields($input, [
-    'name' => 'required|min:2',
+    'name'        => 'required|min:2',
+    'description' => 'required|min:5',
 ]);
+
+$uploadedIcon = $_FILES['icon'] ?? $_FILES['image'] ?? $_FILES['icon_image'] ?? null;
+$hasUploadedFile = $uploadedIcon && !empty($uploadedIcon['tmp_name']);
+$iconInput = trim((string)($input['icon'] ?? $input['icon_url'] ?? $input['icon_name'] ?? ''));
+
+if (!$hasUploadedFile && $iconInput === '') {
+    $errors['icon'][] = 'Icon image file or icon URL is required.';
+}
+
 if (!empty($errors)) {
     sendResponse(false, 'Validation failed.', null, 422, $errors);
 }
 
 $name         = trim((string)$input['name']);
 $slug         = !empty($input['slug']) ? makeVehicleSlug((string)$input['slug']) : makeVehicleSlug($name);
-$description  = isset($input['description']) ? trim((string)$input['description']) : null;
+$description  = trim((string)$input['description']);
 $capacity     = max(1, (int)($input['capacity'] ?? 1));
 $isComingSoon = !empty($input['is_coming_soon']) ? 1 : 0;
 $isActive     = isset($input['is_active']) ? (int)(bool)$input['is_active'] : 1;
 $sortOrder    = (int)($input['sort_order'] ?? 0);
 
-$uploadedIcon = $_FILES['icon'] ?? $_FILES['image'] ?? $_FILES['icon_image'] ?? null;
-if ($uploadedIcon && !empty($uploadedIcon['tmp_name'])) {
-    $iconPath = saveVehicleIcon($uploadedIcon);
-} else {
-    $iconPath = trim((string)($input['icon'] ?? $input['icon_url'] ?? $input['icon_name'] ?? ''));
-}
+$iconPath = $hasUploadedFile ? saveVehicleIcon($uploadedIcon) : $iconInput;
 
 if ($slug === '') {
     sendResponse(false, 'Valid category name or slug is required.', null, 422);

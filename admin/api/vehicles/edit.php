@@ -19,6 +19,21 @@ if ($id <= 0) {
     sendResponse(false, 'Valid id is required.', null, 422, ['id' => ['Valid id is required.']]);
 }
 
+$rules = [];
+if (isset($input['name']))        $rules['name']        = 'required|min:2';
+if (isset($input['description'])) $rules['description'] = 'required|min:5';
+$errors = !empty($rules) ? validateFields($input, $rules) : [];
+
+if ((isset($input['icon']) || isset($input['icon_url']) || isset($input['icon_name']))
+    && trim((string)($input['icon'] ?? $input['icon_url'] ?? $input['icon_name'])) === ''
+    && empty($_FILES['icon']['tmp_name']) && empty($_FILES['image']['tmp_name'])) {
+    $errors['icon'][] = 'The icon field cannot be empty.';
+}
+
+if (!empty($errors)) {
+    sendResponse(false, 'Validation failed.', null, 422, $errors);
+}
+
 $fields = [];
 $params = [];
 

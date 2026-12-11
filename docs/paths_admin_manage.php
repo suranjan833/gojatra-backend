@@ -112,9 +112,9 @@ return [
             'description' => 'Creates a new vehicle category with `name`, `description`, `capacity`, and optional `is_coming_soon` flag.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['name' => ['type' => 'string'], 'description' => ['type' => 'string'], 'icon_name' => ['type' => 'string'], 'capacity' => ['type' => 'integer'], 'is_coming_soon' => ['type' => 'boolean']],
-                ['name'],
-                ['name' => 'Go XL', 'slug' => 'xl', 'description' => 'Spacious SUV rides for up to 6 passengers', 'icon_name' => 'car', 'capacity' => 6, 'is_coming_soon' => true]
+                ['name' => ['type' => 'string'], 'description' => ['type' => 'string'], 'icon' => ['type' => 'string'], 'capacity' => ['type' => 'integer'], 'is_coming_soon' => ['type' => 'boolean']],
+                ['name', 'description', 'icon'],
+                ['name' => 'Go XL', 'slug' => 'xl', 'description' => 'Spacious SUV rides for up to 6 passengers', 'icon' => 'uploads/vehicles/go_xl.png', 'capacity' => 6, 'is_coming_soon' => true]
             ),
             'responses' => [
                 '201' => $jsonRes('Category added', ['success' => true, 'message' => 'Vehicle category added successfully.', 'data' => ['id' => 5, 'name' => 'Go XL', 'slug' => 'xl', 'description' => 'Spacious SUV rides for up to 6 passengers', 'is_coming_soon' => true]]),
