@@ -29,12 +29,12 @@ return [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'addAdminSubscription',
             'summary' => 'Create Subscription (Admin)',
-            'description' => 'Creates a subscription plan (`vehicle_type`, `amount`, and mandatory `calendar_date`). `start_time` and `end_time` are optional; if `end_time` is omitted, it expires automatically at 12:00 AM midnight after `calendar_date` ends.',
+            'description' => 'Creates a subscription plan (`vehicle_type`, `amount`, `from_date`, and `to_date` where `to_date` is the end point). `start_time` and `end_time` are optional; if `end_time` is omitted, it expires automatically at 12:00 AM midnight after `to_date` ends.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'calendar_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'status' => ['type' => 'string']],
-                ['vehicle_type', 'amount', 'calendar_date'],
-                ['vehicle_type' => 'bike', 'amount' => 499, 'calendar_date' => '2026-12-31', 'start_time' => '09:00', 'end_time' => '', 'duration_value' => 30, 'duration_unit' => 'days', 'status' => 'active']
+                ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'status' => ['type' => 'string']],
+                ['vehicle_type', 'amount', 'from_date', 'to_date'],
+                ['vehicle_type' => 'bike', 'amount' => 499, 'from_date' => '2026-12-11', 'to_date' => '2026-12-31', 'start_time' => '09:00', 'end_time' => '', 'duration_value' => 21, 'duration_unit' => 'days', 'status' => 'active']
             ),
             'responses' => [
                 '201' => $jsonRes('Plan created', ['success' => true, 'message' => 'Subscription plan created successfully.', 'data' => ['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'amount' => 499, 'status' => 'active']]),
@@ -106,12 +106,12 @@ return [
             'tags' => ['Rider App - Subscriptions'],
             'operationId' => 'subscribeRiderPlan',
             'summary' => 'Take / Purchase Subscription (Rider)',
-            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `calendar_date`, `end_time`, `days`). If `end_time` is omitted, expires at 12:00 AM midnight when the date changes.',
+            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `from_date`, `to_date`, `start_time`, `end_time`, `days`). `to_date` is the end point; if `end_time` is omitted, it expires at 12:00 AM midnight after `to_date` ends.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'calendar_date' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
+                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
                 ['plan_id'],
-                ['plan_id' => 1, 'payment_mode' => 'upi', 'calendar_date' => '2026-12-31']
+                ['plan_id' => 1, 'payment_mode' => 'upi', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31']
             ),
             'responses' => [
                 '201' => $jsonRes('Subscription activated', ['success' => true, 'message' => 'Subscription activated successfully.', 'data' => ['subscription_code' => 'RSUB-1234ABCD', 'expires_at' => '2027-01-01 00:00:00', 'status' => 'active']]),

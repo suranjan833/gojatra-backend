@@ -19,12 +19,13 @@ $riderId   = (int)$authRider['user_id'];
 $input        = getJsonInput();
 $planId       = (int)($input['plan_id'] ?? 0);
 $paymentMode  = strtolower(trim((string)($input['payment_mode'] ?? 'upi')));
-$calendarDate = trim((string)($input['calendar_date'] ?? $input['date'] ?? ''));
-$startTime    = trim((string)($input['start_time'] ?? ''));
-$endTime      = trim((string)($input['end_time'] ?? $input['time'] ?? ''));
-$customDays   = isset($input['days']) ? (int)$input['days'] : 0;
+$fromDate    = trim((string)($input['from_date'] ?? $input['start_date'] ?? ''));
+$toDate      = trim((string)($input['to_date'] ?? $input['end_date'] ?? $input['calendar_date'] ?? ''));
+$startTime   = trim((string)($input['start_time'] ?? ''));
+$endTime     = trim((string)($input['end_time'] ?? $input['time'] ?? ''));
+$customDays  = isset($input['days']) ? (int)$input['days'] : 0;
 
-$errors = validateDateAndTime($calendarDate ?: null, $endTime ?: null, $startTime ?: null);
+$errors = validateDateRangeAndTime($fromDate ?: null, $toDate ?: null, $startTime ?: null, $endTime ?: null);
 if ($planId <= 0) {
     $errors['plan_id'][] = 'Valid plan_id is required.';
 }
@@ -47,15 +48,16 @@ try {
     }
 
     $amount       = (float)$plan['amount'];
-    $useDate      = $calendarDate !== '' ? $calendarDate : ($plan['calendar_date'] ?? null);
+    $useFromDate  = $fromDate !== '' ? $fromDate : ($plan['from_date'] ?? null);
+    $useToDate    = $toDate !== '' ? $toDate : ($plan['to_date'] ?? ($plan['calendar_date'] ?? null));
     $useStartTime = $startTime !== '' ? $startTime : ($plan['start_time'] ?? null);
     $useTime      = $endTime !== '' ? $endTime : ($plan['end_time'] ?? null);
     $durationVal  = $customDays > 0 ? $customDays : (int)$plan['duration_value'];
     $durationUnit = $customDays > 0 ? 'days' : $plan['duration_unit'];
     $durationDays = $customDays > 0 ? $customDays : (int)$plan['duration_days'];
 
-    $startsAt  = calculateSubscriptionStart($useStartTime);
-    $expiresAt = calculateSubscriptionExpiry($durationVal, $durationUnit, $useDate, $useTime);
+    $startsAt  = calculateSubscriptionStart($useFromDate, $useStartTime);
+    $expiresAt = calculateSubscriptionExpiry($durationVal, $durationUnit, $useToDate, $useTime);
 
     if (strtotime($expiresAt) <= time()) {
         sendResponse(false, 'Selected expiry date/time must be in the future.', null, 422);

@@ -19,10 +19,11 @@ if ($id <= 0) {
     sendResponse(false, 'Valid id is required.', null, 422, ['id' => ['Valid id is required.']]);
 }
 
-$calendarDate = isset($input['calendar_date']) ? trim((string)$input['calendar_date']) : (isset($input['date']) ? trim((string)$input['date']) : null);
-$startTime    = isset($input['start_time']) ? trim((string)$input['start_time']) : null;
-$endTime      = isset($input['end_time']) ? trim((string)$input['end_time']) : (isset($input['time']) ? trim((string)$input['time']) : null);
-$errors       = validateDateAndTime($calendarDate, $endTime, $startTime);
+$fromDate  = isset($input['from_date']) ? trim((string)$input['from_date']) : (isset($input['start_date']) ? trim((string)$input['start_date']) : null);
+$toDate    = isset($input['to_date']) ? trim((string)$input['to_date']) : (isset($input['end_date']) ? trim((string)$input['end_date']) : (isset($input['calendar_date']) ? trim((string)$input['calendar_date']) : null));
+$startTime = isset($input['start_time']) ? trim((string)$input['start_time']) : null;
+$endTime   = isset($input['end_time']) ? trim((string)$input['end_time']) : (isset($input['time']) ? trim((string)$input['time']) : null);
+$errors    = validateDateRangeAndTime($fromDate, $toDate, $startTime, $endTime);
 
 if (isset($input['amount']) && (!is_numeric($input['amount']) || (float)$input['amount'] <= 0)) {
     $errors['amount'][] = 'Amount must be greater than 0.';
@@ -82,9 +83,18 @@ try {
         $params[] = normalizeDurationDays($val, $unit);
     }
 
-    if ($calendarDate !== null) {
-        $fields[] = 'calendar_date = NULLIF(?, "")';
-        $params[] = $calendarDate;
+    if ($fromDate !== null && $fromDate !== '') {
+        $fields[] = 'from_date = ?';
+        $params[] = $fromDate;
+    }
+    if ($toDate !== null && $toDate !== '') {
+        $fields[] = 'to_date = ?';
+        $params[] = $toDate;
+    }
+    $effectiveFrom = ($fromDate !== null && $fromDate !== '') ? $fromDate : ($existing['from_date'] ?? null);
+    $effectiveTo   = ($toDate !== null && $toDate !== '') ? $toDate : ($existing['to_date'] ?? null);
+    if ($effectiveFrom && $effectiveTo && strtotime($effectiveTo) < strtotime($effectiveFrom)) {
+        sendResponse(false, 'to_date must be on or after from_date.', null, 422);
     }
     if ($startTime !== null) {
         $fields[] = 'start_time = NULLIF(?, "")';

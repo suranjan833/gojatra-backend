@@ -60,14 +60,34 @@ function calculateSubscriptionExpiry(
     return date('Y-m-d 00:00:00', strtotime($targetDate . ' +1 day'));
 }
 
-function validateDateAndTime(?string $date, ?string $endTime, ?string $startTime = null): array
-{
+function validateDateRangeAndTime(
+    ?string $fromDate,
+    ?string $toDate,
+    ?string $startTime = null,
+    ?string $endTime = null
+): array {
     $errors = [];
-    if ($date !== null && $date !== '') {
-        $d = DateTime::createFromFormat('Y-m-d', $date);
-        if (!$d || $d->format('Y-m-d') !== $date) {
-            $errors['calendar_date'][] = 'calendar_date must be in YYYY-MM-DD format.';
+    $validFrom = false;
+    $validTo   = false;
+
+    if ($fromDate !== null && $fromDate !== '') {
+        $d = DateTime::createFromFormat('Y-m-d', $fromDate);
+        if (!$d || $d->format('Y-m-d') !== $fromDate) {
+            $errors['from_date'][] = 'from_date must be in YYYY-MM-DD format.';
+        } else {
+            $validFrom = true;
         }
+    }
+    if ($toDate !== null && $toDate !== '') {
+        $d = DateTime::createFromFormat('Y-m-d', $toDate);
+        if (!$d || $d->format('Y-m-d') !== $toDate) {
+            $errors['to_date'][] = 'to_date must be in YYYY-MM-DD format.';
+        } else {
+            $validTo = true;
+        }
+    }
+    if ($validFrom && $validTo && strtotime($toDate) < strtotime($fromDate)) {
+        $errors['to_date'][] = 'to_date must be on or after from_date.';
     }
     if ($startTime !== null && $startTime !== '') {
         if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $startTime)) {
@@ -82,11 +102,15 @@ function validateDateAndTime(?string $date, ?string $endTime, ?string $startTime
     return $errors;
 }
 
-function calculateSubscriptionStart(?string $startTime = null): string
+function calculateSubscriptionStart(?string $fromDate = null, ?string $startTime = null): string
 {
+    $datePart = ($fromDate !== null && $fromDate !== '') ? $fromDate : date('Y-m-d');
     if ($startTime !== null && $startTime !== '') {
         $normalizedTime = strlen($startTime) === 5 ? $startTime . ':00' : $startTime;
-        return date('Y-m-d') . ' ' . $normalizedTime;
+        return "$datePart $normalizedTime";
+    }
+    if ($fromDate !== null && $fromDate !== '' && $fromDate > date('Y-m-d')) {
+        return "$datePart 00:00:00";
     }
     return date('Y-m-d H:i:s');
 }
@@ -103,9 +127,10 @@ function formatPlanRow(array $row): array
         'duration_value'      => (int)$row['duration_value'],
         'duration_unit'       => $row['duration_unit'],
         'duration_days'       => (int)$row['duration_days'],
-        'calendar_date'       => $row['calendar_date'],
+        'from_date'           => $row['from_date'] ?? null,
+        'to_date'             => $row['to_date'] ?? ($row['calendar_date'] ?? null),
         'start_time'          => $row['start_time'] ?? null,
-        'end_time'            => $row['end_time'],
+        'end_time'            => $row['end_time'] ?? null,
         'status'              => $row['status'],
         'subscribers_count'   => isset($row['subscribers_count']) ? (int)$row['subscribers_count'] : 0,
         'created_at'          => $row['created_at'],
