@@ -10,7 +10,8 @@ function formatVehicleCategory(array $row): array
         'name'           => $row['name'],
         'slug'           => $row['slug'],
         'description'    => $row['description'],
-        'icon_name'      => $row['icon_name'] ?? 'motorbike',
+        'icon'           => $row['icon_name'],
+        'icon_name'      => $row['icon_name'],
         'capacity'       => (int)$row['capacity'],
         'is_coming_soon' => (bool)$row['is_coming_soon'],
         'is_active'      => (bool)$row['is_active'],
@@ -18,6 +19,33 @@ function formatVehicleCategory(array $row): array
         'created_at'     => $row['created_at'],
         'updated_at'     => $row['updated_at'],
     ];
+}
+
+function saveVehicleIcon(array $file): string
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        sendResponse(false, 'Icon upload failed.', null, 400);
+    }
+    if (($file['size'] ?? 0) > 2 * 1024 * 1024) {
+        sendResponse(false, 'Icon size must be under 2MB.', null, 422);
+    }
+
+    $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
+    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'svg'], true)) {
+        sendResponse(false, 'Only JPG, PNG, WEBP, or SVG icons are allowed.', null, 422);
+    }
+
+    $uploadDir = __DIR__ . '/../uploads/vehicles/';
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0755, true);
+    }
+
+    $fileName = 'icon_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+    if (!move_uploaded_file($file['tmp_name'], $uploadDir . $fileName)) {
+        sendResponse(false, 'Could not save uploaded icon.', null, 500);
+    }
+
+    return 'uploads/vehicles/' . $fileName;
 }
 
 function makeVehicleSlug(string $name): string

@@ -24,11 +24,17 @@ if (!empty($errors)) {
 $name         = trim((string)$input['name']);
 $slug         = !empty($input['slug']) ? makeVehicleSlug((string)$input['slug']) : makeVehicleSlug($name);
 $description  = isset($input['description']) ? trim((string)$input['description']) : null;
-$iconName     = trim((string)($input['icon_name'] ?? 'motorbike'));
 $capacity     = max(1, (int)($input['capacity'] ?? 1));
 $isComingSoon = !empty($input['is_coming_soon']) ? 1 : 0;
 $isActive     = isset($input['is_active']) ? (int)(bool)$input['is_active'] : 1;
 $sortOrder    = (int)($input['sort_order'] ?? 0);
+
+$uploadedIcon = $_FILES['icon'] ?? $_FILES['image'] ?? $_FILES['icon_image'] ?? null;
+if ($uploadedIcon && !empty($uploadedIcon['tmp_name'])) {
+    $iconPath = saveVehicleIcon($uploadedIcon);
+} else {
+    $iconPath = trim((string)($input['icon'] ?? $input['icon_url'] ?? $input['icon_name'] ?? ''));
+}
 
 if ($slug === '') {
     sendResponse(false, 'Valid category name or slug is required.', null, 422);
@@ -44,10 +50,10 @@ try {
     $stmt = $pdo->prepare('
         INSERT INTO vehicle_categories
         (name, slug, description, icon_name, capacity, is_coming_soon, is_active, sort_order)
-        VALUES (?, ?, NULLIF(?, ""), ?, ?, ?, ?, ?)
+        VALUES (?, ?, NULLIF(?, ""), NULLIF(?, ""), ?, ?, ?, ?)
     ');
     $stmt->execute([
-        $name, $slug, $description ?? '', $iconName,
+        $name, $slug, $description ?? '', $iconPath,
         $capacity, $isComingSoon, $isActive, $sortOrder
     ]);
 

@@ -22,12 +22,21 @@ if ($id <= 0) {
 $fields = [];
 $params = [];
 
-$stringCols = ['name', 'description', 'icon_name'];
+$stringCols = ['name', 'description'];
 foreach ($stringCols as $col) {
     if (isset($input[$col])) {
         $fields[] = "$col = ?";
         $params[] = trim((string)$input[$col]);
     }
+}
+
+$uploadedIcon = $_FILES['icon'] ?? $_FILES['image'] ?? $_FILES['icon_image'] ?? null;
+if ($uploadedIcon && !empty($uploadedIcon['tmp_name'])) {
+    $fields[] = 'icon_name = ?';
+    $params[] = saveVehicleIcon($uploadedIcon);
+} elseif (isset($input['icon']) || isset($input['icon_url']) || isset($input['icon_name'])) {
+    $fields[] = 'icon_name = ?';
+    $params[] = trim((string)($input['icon'] ?? $input['icon_url'] ?? $input['icon_name']));
 }
 
 if (isset($input['slug'])) {
