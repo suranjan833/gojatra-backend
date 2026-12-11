@@ -23,9 +23,10 @@ if ($progress['account_status'] === 'suspended' || $progress['kyc_status'] === '
     sendResponse(false, 'Your rider account is blocked.', null, 403);
 }
 
-if (!empty($progress['missing_items'])) {
-    sendResponse(false, 'Please complete all required steps and documents before submitting.', [
+if (!empty($progress['missing_items']) || !empty($progress['rejected_docs'])) {
+    sendResponse(false, 'Please upload all required or rejected documents before submitting.', [
         'missing_items'      => $progress['missing_items'],
+        'rejected_docs'      => $progress['rejected_docs'] ?? [],
         'completion_percent' => $progress['completion_percent'],
     ], 422);
 }

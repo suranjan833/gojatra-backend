@@ -7,17 +7,32 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    authenticate($pdo, 'admin');
+    sendResponse(true, 'Standard rider rejection/block reasons.', [
+        'rejection_reasons' => [
+            'Blurry or unreadable document image',
+            'Driving Licence expired or invalid',
+            'Vehicle RC does not match vehicle number',
+            'Live selfie does not match ID proof',
+            'Vehicle insurance policy expired',
+            'Invalid or mismatched Aadhaar / PAN card',
+        ],
+    ]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendResponse(false, 'Method not allowed. Use POST.', null, 405);
+    sendResponse(false, 'Method not allowed. Use GET or POST.', null, 405);
 }
 
 $authAdmin = authenticate($pdo, 'admin');
 $adminId   = (int)$authAdmin['user_id'];
 
-$input   = getJsonInput();
-$riderId = (int)($input['rider_id'] ?? 0);
-$action  = trim((string)($input['action'] ?? ''));
-$reason  = trim((string)($input['reason'] ?? ''));
+$input        = getJsonInput();
+$riderId      = (int)($input['rider_id'] ?? 0);
+$action       = trim((string)($input['action'] ?? ''));
+$reason       = trim((string)($input['reason'] ?? ''));
+$rejectedDocs = is_array($input['rejected_docs'] ?? null) ? $input['rejected_docs'] : [];
 
 $allowedActions = ['approve', 'reject', 'block', 'unblock'];
 $errors = [];
@@ -75,7 +90,23 @@ try {
         ')->execute([$reason, $adminId, $riderId]);
 
         $pdo->prepare('UPDATE users SET status = "pending_approval" WHERE id = ?')->execute([$riderId]);
-        $pdo->prepare('UPDATE rider_documents SET status = "rejected", rejection_reason = ? WHERE user_id = ? AND status = "pending"')->execute([$reason, $riderId]);
+
+        $validTypes = ['dl', 'rc', 'id_proof', 'insurance', 'other'];
+        $targetDocs = array_values(array_intersect($rejectedDocs, $validTypes));
+
+        if (!empty($targetDocs)) {
+            $placeholders = implode(',', array_fill(0, count($targetDocs), '?'));
+            $params = array_merge([$reason, $riderId], $targetDocs);
+            $pdo->prepare("UPDATE rider_documents SET status = 'rejected', rejection_reason = ? WHERE user_id = ? AND doc_type IN ($placeholders)")
+                ->execute($params);
+        } else {
+            $pdo->prepare('UPDATE rider_documents SET status = "rejected", rejection_reason = ? WHERE user_id = ? AND status = "pending"')
+                ->execute([$reason, $riderId]);
+        }
+
+        if (in_array('selfie', $rejectedDocs, true)) {
+            $pdo->prepare('UPDATE rider_profiles SET selfie_path = NULL WHERE user_id = ?')->execute([$riderId]);
+        }
 
         $msg = 'Rider application rejected.';
     } elseif ($action === 'block') {

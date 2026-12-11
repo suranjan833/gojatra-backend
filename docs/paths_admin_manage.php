@@ -58,19 +58,34 @@ return [
         ],
     ],
     '/admin/api/riders/review' => [
+        'get' => [
+            'tags' => ['Admin App - Riders'],
+            'operationId' => 'getAdminRejectionReasons',
+            'summary' => 'Get Standard Rider Rejection Reasons',
+            'description' => 'Returns selectable cancellation/rejection reasons for the admin review modal.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Reasons fetched', [
+                    'success' => true,
+                    'message' => 'Standard rider rejection/block reasons.',
+                    'data' => ['rejection_reasons' => ['Blurry or unreadable document image', 'Driving Licence expired or invalid']],
+                ]),
+                '401' => $err401,
+            ],
+        ],
         'post' => [
             'tags' => ['Admin App - Riders'],
             'operationId' => 'reviewAdminRider',
             'summary' => 'Approve / Reject / Block Rider',
-            'description' => 'Admin action on a rider: `approve`, `reject` (requires `reason`), `block` (requires `reason`), or `unblock`.',
+            'description' => 'Admin action on a rider: `approve`, `reject` (requires `reason`, optional `rejected_docs` array like `["dl","rc"]`), `block` (requires `reason`), or `unblock`.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['rider_id' => ['type' => 'integer'], 'action' => ['type' => 'string'], 'reason' => ['type' => 'string']],
+                ['rider_id' => ['type' => 'integer'], 'action' => ['type' => 'string'], 'reason' => ['type' => 'string'], 'rejected_docs' => ['type' => 'array']],
                 ['rider_id', 'action'],
-                ['rider_id' => 2, 'action' => 'approve', 'reason' => '']
+                ['rider_id' => 2, 'action' => 'reject', 'reason' => 'Driving Licence expired or invalid', 'rejected_docs' => ['dl']]
             ),
             'responses' => [
-                '200' => $jsonRes('Action applied', ['success' => true, 'message' => 'Rider approved successfully.', 'data' => ['rider_id' => 2, 'action' => 'approve', 'reason' => null]]),
+                '200' => $jsonRes('Action applied', ['success' => true, 'message' => 'Rider application rejected.', 'data' => ['rider_id' => 2, 'action' => 'reject', 'reason' => 'Driving Licence expired or invalid']]),
                 '401' => $err401,
                 '422' => $err422,
             ],

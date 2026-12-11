@@ -25,13 +25,17 @@ $vehicleColor    = trim((string)($input['vehicle_color'] ?? ''));
 $email           = trim((string)($input['email'] ?? ''));
 
 $errors = validateFields([
-    'full_name'      => $fullName,
-    'vehicle_type'   => $vehicleType,
-    'vehicle_number' => $vehicleNumber,
+    'full_name'         => $fullName,
+    'dob'               => $dob,
+    'emergency_contact' => $emergencyPhone,
+    'vehicle_type'      => $vehicleType,
+    'vehicle_number'    => $vehicleNumber,
 ], [
-    'full_name'      => 'required|min:2',
-    'vehicle_type'   => 'required',
-    'vehicle_number' => 'required|min:4',
+    'full_name'         => 'required|min:2',
+    'dob'               => 'required',
+    'emergency_contact' => 'required|phone',
+    'vehicle_type'      => 'required',
+    'vehicle_number'    => 'required|min:4',
 ]);
 
 $allowedVehicles = ['bike', 'auto', 'cab', 'parcel', 'cab_economy', 'cab_premium'];

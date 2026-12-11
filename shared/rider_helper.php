@@ -47,6 +47,7 @@ function getRiderProgress(PDO $pdo, int $userId): array {
 
     $requiredStatus = [];
     $missing = [];
+    $rejectedDocs = [];
     $completedItems = 0;
     $totalItems = 6; // 1 (profile) + 1 (selfie) + 4 (required docs)
 
@@ -64,14 +65,23 @@ function getRiderProgress(PDO $pdo, int $userId): array {
 
     foreach (REQUIRED_RIDER_DOCS as $reqType) {
         $isUploaded = isset($submittedMap[$reqType]);
+        $docStatus  = $isUploaded ? $submittedMap[$reqType]['status'] : 'missing';
+        $docReason  = $isUploaded ? $submittedMap[$reqType]['rejection_reason'] : null;
+
         $requiredStatus[$reqType] = [
-            'uploaded' => $isUploaded,
-            'status'   => $isUploaded ? $submittedMap[$reqType]['status'] : 'missing',
-            'file_path'=> $isUploaded ? $submittedMap[$reqType]['file_path'] : null,
+            'uploaded'         => $isUploaded,
+            'status'           => $docStatus,
+            'file_path'        => $isUploaded ? $submittedMap[$reqType]['file_path'] : null,
+            'rejection_reason' => $docReason,
         ];
-        if ($isUploaded) {
+
+        if ($docStatus === 'rejected') {
+            $rejectedDocs[] = $reqType;
+        }
+
+        if ($isUploaded && $docStatus !== 'rejected') {
             $completedItems++;
-        } else {
+        } elseif (!$isUploaded) {
             $missing[] = $reqType;
         }
     }
@@ -105,6 +115,7 @@ function getRiderProgress(PDO $pdo, int $userId): array {
         'selfie_path'        => $rider['selfie_path'],
         'required_docs'      => $requiredStatus,
         'missing_items'      => $missing,
+        'rejected_docs'      => $rejectedDocs,
         'submitted_docs'     => $formattedDocs,
         'rejection_reason'   => $rider['rejection_reason'],
         'block_reason'       => $rider['block_reason'],
