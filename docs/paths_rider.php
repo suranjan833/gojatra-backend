@@ -134,4 +134,33 @@ return [
             ],
         ],
     ],
+    '/app/api/rider/dashboard/duty' => [
+        'get' => [
+            'tags' => ['Rider App - Dashboard'],
+            'operationId' => 'getRiderDutyStatus',
+            'summary' => 'Get Rider Duty On/Off Status',
+            'description' => 'Returns current `is_online`, `kyc_status`, and coordinates.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Duty status fetched', ['success' => true, 'message' => 'Duty status fetched.', 'data' => ['is_online' => false, 'kyc_status' => 'approved']]),
+                '401' => $err401,
+            ],
+        ],
+        'post' => [
+            'tags' => ['Rider App - Dashboard'],
+            'operationId' => 'setRiderDutyOnOff',
+            'summary' => 'Rider Duty On / Off',
+            'description' => 'Turns rider duty ON or OFF (`is_online`: `true|false`), with optional `reason` (when going offline) and `lat`/`lng`. Requires approved KYC.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['is_online' => ['type' => 'boolean'], 'reason' => ['type' => 'string'], 'lat' => ['type' => 'number'], 'lng' => ['type' => 'number']],
+                ['is_online'],
+                ['is_online' => true, 'lat' => 22.5726, 'lng' => 88.3639]
+            ),
+            'responses' => [
+                '200' => $jsonRes('Duty updated', ['success' => true, 'message' => 'Duty turned ON. You are now ONLINE.', 'data' => ['is_online' => true, 'offline_reason' => null, 'has_active_subscription' => true]]),
+                '403' => $jsonRes('KYC not approved or blocked', ['success' => false, 'message' => 'You cannot go online until admin approves your KYC.', 'data' => ['kyc_status' => 'pending_approval']]),
+            ],
+        ],
+    ],
 ];
