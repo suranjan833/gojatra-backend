@@ -86,10 +86,11 @@ Authorization: Bearer <your_jwt_token>
 ```
 MD;
 
-$userPaths        = require __DIR__ . '/paths_user.php';
-$riderPaths       = require __DIR__ . '/paths_rider.php';
-$adminPaths       = require __DIR__ . '/paths_admin.php';
-$adminManagePaths = require __DIR__ . '/paths_admin_manage.php';
+$userPaths         = require __DIR__ . '/paths_user.php';
+$riderPaths        = require __DIR__ . '/paths_rider.php';
+$adminPaths        = require __DIR__ . '/paths_admin.php';
+$adminManagePaths  = require __DIR__ . '/paths_admin_manage.php';
+$subscriptionPaths = require __DIR__ . '/paths_subscriptions.php';
 
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $isLocal = str_contains($host, 'localhost') || str_contains($host, '127.0.0.1');
@@ -124,18 +125,20 @@ $spec = [
         ['name' => 'Rider App - Onboarding', 'description' => 'Rider phone check, OTP verification, and profile/vehicle setup'],
         ['name' => 'Rider App - KYC', 'description' => 'Incremental selfie/document upload, progress resume, and final submit'],
         ['name' => 'Rider App - Dashboard', 'description' => 'Real-time rider stats, KYC status, and online/offline toggle'],
+        ['name' => 'Rider App - Subscriptions', 'description' => 'Browse, purchase, and check active rider subscriptions'],
         ['name' => 'Admin App - Auth', 'description' => 'Administrator login and profile management'],
         ['name' => 'Admin App - Terms', 'description' => 'Add and fetch Terms & Conditions from the admin panel'],
         ['name' => 'Admin App - Users', 'description' => 'Fetch all customer users with wallet, ride counts, and saved addresses'],
         ['name' => 'Admin App - Riders', 'description' => 'Fetch riders with documents and approve, reject with reason, or block'],
         ['name' => 'Admin App - Vehicles', 'description' => 'Add, edit, delete vehicle categories, fare rates, and coming soon status'],
+        ['name' => 'Admin App - Subscriptions', 'description' => 'Create, edit, delete custom subscription plans and view rider subscribers'],
     ],
     'components' => [
         'securitySchemes' => [
             'BearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'JWT'],
         ],
     ],
-    'paths' => array_merge($userPaths, $riderPaths, $adminPaths, $adminManagePaths),
+    'paths' => array_merge($userPaths, $riderPaths, $adminPaths, $adminManagePaths, $subscriptionPaths),
 ];
 
 echo json_encode($spec, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -1,0 +1,99 @@
+<?php
+/**
+ * Shared Helper for Custom Subscriptions & Midnight Expiry Calculation
+ */
+
+function syncExpiredSubscriptions(PDO $pdo): void
+{
+    $pdo->exec('UPDATE rider_subscriptions SET status = "expired" WHERE status = "active" AND expires_at <= NOW()');
+}
+
+function normalizeDurationDays(int $value, string $unit): int
+{
+    return match ($unit) {
+        'months' => $value * 30,
+        'hours'  => max(1, (int)ceil($value / 24)),
+        default  => $value,
+    };
+}
+
+/**
+ * Calculate expiry datetime:
+ * - If calendar_date is given WITHOUT end_time -> expires at 12:00 AM midnight when date changes (next day 00:00:00)
+ * - If calendar_date is given WITH end_time    -> expires at calendar_date + end_time
+ * - If only duration days/hours is given       -> expires at midnight after duration_days (or +hours if unit=hours)
+ */
+function calculateSubscriptionExpiry(
+    int $durationValue,
+    string $durationUnit = 'days',
+    ?string $calendarDate = null,
+    ?string $endTime = null
+): string {
+    if ($calendarDate !== null && $calendarDate !== '') {
+        if ($endTime !== null && $endTime !== '') {
+            $normalizedTime = strlen($endTime) === 5 ? $endTime . ':00' : $endTime;
+            return date('Y-m-d H:i:s', strtotime("$calendarDate $normalizedTime"));
+        }
+        // Date changes & hits 12:00 AM midnight after calendar_date
+        return date('Y-m-d 00:00:00', strtotime($calendarDate . ' +1 day'));
+    }
+
+    if ($durationUnit === 'hours') {
+        $baseTs = strtotime("+$durationValue hours");
+        if ($endTime !== null && $endTime !== '') {
+            $targetDate = date('Y-m-d', $baseTs);
+            $normalizedTime = strlen($endTime) === 5 ? $endTime . ':00' : $endTime;
+            return date('Y-m-d H:i:s', strtotime("$targetDate $normalizedTime"));
+        }
+        return date('Y-m-d H:i:s', $baseTs);
+    }
+
+    $days = normalizeDurationDays($durationValue, $durationUnit);
+    $targetDate = date('Y-m-d', strtotime("+$days days"));
+
+    if ($endTime !== null && $endTime !== '') {
+        $normalizedTime = strlen($endTime) === 5 ? $endTime . ':00' : $endTime;
+        return date('Y-m-d H:i:s', strtotime("$targetDate $normalizedTime"));
+    }
+
+    // Default: ends at midnight 12:00 AM after target day ends
+    return date('Y-m-d 00:00:00', strtotime($targetDate . ' +1 day'));
+}
+
+function validateDateAndTime(?string $date, ?string $time): array
+{
+    $errors = [];
+    if ($date !== null && $date !== '') {
+        $d = DateTime::createFromFormat('Y-m-d', $date);
+        if (!$d || $d->format('Y-m-d') !== $date) {
+            $errors['calendar_date'][] = 'calendar_date must be in YYYY-MM-DD format.';
+        }
+    }
+    if ($time !== null && $time !== '') {
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $time)) {
+            $errors['end_time'][] = 'end_time must be in HH:MM or HH:MM:SS (24-hour) format.';
+        }
+    }
+    return $errors;
+}
+
+function formatPlanRow(array $row): array
+{
+    return [
+        'id'                  => (int)$row['id'],
+        'plan_code'           => $row['plan_code'],
+        'vehicle_category_id' => $row['vehicle_category_id'] !== null ? (int)$row['vehicle_category_id'] : null,
+        'vehicle_type'        => $row['vehicle_type'],
+        'vehicle_name'        => $row['vehicle_name'] ?? ucfirst($row['vehicle_type']),
+        'amount'              => (float)$row['amount'],
+        'duration_value'      => (int)$row['duration_value'],
+        'duration_unit'       => $row['duration_unit'],
+        'duration_days'       => (int)$row['duration_days'],
+        'calendar_date'       => $row['calendar_date'],
+        'end_time'            => $row['end_time'],
+        'status'              => $row['status'],
+        'subscribers_count'   => isset($row['subscribers_count']) ? (int)$row['subscribers_count'] : 0,
+        'created_at'          => $row['created_at'],
+        'updated_at'          => $row['updated_at'],
+    ];
+}

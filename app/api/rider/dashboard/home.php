@@ -81,6 +81,30 @@ if ($method === 'GET') {
 
     $progress = getRiderProgress($pdo, $riderId);
 
+    // Fetch active rider subscription (if table exists)
+    $activeSub = null;
+    try {
+        $pdo->exec('UPDATE rider_subscriptions SET status = "expired" WHERE status = "active" AND expires_at <= NOW()');
+        $subStmt = $pdo->prepare('
+            SELECT rs.id, rs.subscription_code, rs.plan_id, sp.plan_code, rs.vehicle_type,
+                   rs.amount_paid, rs.starts_at, rs.expires_at, rs.status
+            FROM rider_subscriptions rs
+            LEFT JOIN subscription_plans sp ON rs.plan_id = sp.id
+            WHERE rs.rider_id = ? AND rs.status = "active" AND rs.expires_at > NOW()
+            ORDER BY rs.id DESC LIMIT 1
+        ');
+        $subStmt->execute([$riderId]);
+        $activeSub = $subStmt->fetch() ?: null;
+        if ($activeSub) {
+            $activeSub['id'] = (int)$activeSub['id'];
+            $activeSub['plan_id'] = (int)$activeSub['plan_id'];
+            $activeSub['amount_paid'] = (float)$activeSub['amount_paid'];
+            $activeSub['remaining_seconds'] = max(0, strtotime($activeSub['expires_at']) - time());
+        }
+    } catch (PDOException $e) {
+        $activeSub = null;
+    }
+
     sendResponse(true, 'Rider dashboard loaded.', [
         'profile' => [
             'id'                => (int)$rider['id'],
@@ -110,7 +134,8 @@ if ($method === 'GET') {
             'rating'          => (float)($rider['rating'] ?? 5.00),
             'acceptance_rate' => (float)($rider['acceptance_rate'] ?? 100.00),
         ],
-        'kyc_progress' => $progress,
+        'kyc_progress'        => $progress,
+        'active_subscription' => $activeSub,
     ]);
 }
 

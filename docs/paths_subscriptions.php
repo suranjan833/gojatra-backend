@@ -1,0 +1,135 @@
+<?php
+/**
+ * OpenAPI Paths: Custom Subscriptions (Admin & Rider)
+ */
+
+return [
+    '/admin/api/subscriptions/list' => [
+        'get' => [
+            'tags' => ['Admin App - Subscriptions'],
+            'operationId' => 'getAdminSubscriptions',
+            'summary' => 'Fetch Custom Subscription Plans (Admin)',
+            'description' => 'Returns summary counts (`active_plans`, `total_plans`, `vehicle_types_count`) and custom subscription plans. Supports `?search=`, `?vehicle_type=`, `?status=active|inactive`, `?id=`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Plans fetched', [
+                    'success' => true,
+                    'message' => 'Subscription plans fetched successfully.',
+                    'data' => [
+                        'summary' => ['active_plans' => 4, 'total_plans' => 6, 'vehicle_types_count' => 5],
+                        'plans' => [['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'vehicle_name' => 'Go Bike', 'amount' => 499, 'duration_value' => 30, 'duration_unit' => 'days', 'status' => 'active', 'subscribers_count' => 12]],
+                    ],
+                ]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/admin/api/subscriptions/add' => [
+        'post' => [
+            'tags' => ['Admin App - Subscriptions'],
+            'operationId' => 'addAdminSubscription',
+            'summary' => 'Create Custom Subscription Plan (Admin)',
+            'description' => 'Creates a custom subscription plan for a vehicle type (`duration_value` + `duration_unit` or `calendar_date` + optional `end_time`). If `end_time` is omitted, subscription expires at 12:00 AM midnight when the date changes.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'calendar_date' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'status' => ['type' => 'string']],
+                ['vehicle_type', 'amount'],
+                ['vehicle_type' => 'bike', 'amount' => 499, 'duration_value' => 30, 'duration_unit' => 'days', 'calendar_date' => '2026-12-31', 'end_time' => '', 'status' => 'active']
+            ),
+            'responses' => [
+                '201' => $jsonRes('Plan created', ['success' => true, 'message' => 'Subscription plan created successfully.', 'data' => ['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'amount' => 499, 'status' => 'active']]),
+                '401' => $err401,
+                '422' => $err422,
+            ],
+        ],
+    ],
+    '/admin/api/subscriptions/edit' => [
+        'put' => [
+            'tags' => ['Admin App - Subscriptions'],
+            'operationId' => 'editAdminSubscription',
+            'summary' => 'Edit Custom Subscription Plan (Admin)',
+            'description' => 'Updates a custom subscription plan by `id`. Supports `PUT` or `POST`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['id' => ['type' => 'integer'], 'amount' => ['type' => 'number'], 'duration_value' => ['type' => 'integer'], 'status' => ['type' => 'string']],
+                ['id'],
+                ['id' => 1, 'amount' => 549, 'status' => 'active']
+            ),
+            'responses' => [
+                '200' => $jsonRes('Plan updated', ['success' => true, 'message' => 'Subscription plan updated successfully.', 'data' => ['id' => 1, 'amount' => 549]]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/admin/api/subscriptions/delete' => [
+        'delete' => [
+            'tags' => ['Admin App - Subscriptions'],
+            'operationId' => 'deleteAdminSubscription',
+            'summary' => 'Delete Custom Subscription Plan (Admin)',
+            'description' => 'Deletes a custom subscription plan by `id`. Supports `DELETE` or `POST`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(['id' => ['type' => 'integer']], ['id'], ['id' => 1]),
+            'responses' => [
+                '200' => $jsonRes('Plan deleted', ['success' => true, 'message' => 'Subscription plan deleted successfully.', 'data' => ['id' => 1]]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/admin/api/subscriptions/subscribers' => [
+        'get' => [
+            'tags' => ['Admin App - Subscriptions'],
+            'operationId' => 'getAdminSubscribers',
+            'summary' => 'Fetch Riders Who Took Subscriptions (Admin)',
+            'description' => 'Shows all riders who purchased subscriptions (`rider`, `plan`, `starts_at`, `expires_at`, `amount_paid`, `status`) + revenue summary. Supports `?rider_id=`, `?plan_id=`, `?vehicle_type=`, `?status=`, `?search=`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Subscribers fetched', ['success' => true, 'message' => 'Subscribers fetched successfully.', 'data' => ['summary' => ['total_subscriptions' => 1, 'active_subscriptions' => 1, 'total_revenue' => 499], 'subscribers' => []]]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/app/api/rider/subscriptions/plans' => [
+        'get' => [
+            'tags' => ['Rider App - Subscriptions'],
+            'operationId' => 'getRiderSubscriptionPlans',
+            'summary' => 'Fetch Available Subscription Plans (Rider)',
+            'description' => 'Returns active subscription plans matching the rider vehicle type (or `?vehicle_type=all`) plus current `active_subscription`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Plans fetched', ['success' => true, 'message' => 'Subscription plans fetched successfully.', 'data' => ['rider_vehicle_type' => 'bike', 'active_subscription' => null, 'plans' => []]]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/app/api/rider/subscriptions/subscribe' => [
+        'post' => [
+            'tags' => ['Rider App - Subscriptions'],
+            'operationId' => 'subscribeRiderPlan',
+            'summary' => 'Take / Purchase Subscription (Rider)',
+            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `calendar_date`, `end_time`, `days`). If `end_time` is omitted, expires at 12:00 AM midnight when the date changes.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'calendar_date' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
+                ['plan_id'],
+                ['plan_id' => 1, 'payment_mode' => 'upi', 'calendar_date' => '2026-12-31']
+            ),
+            'responses' => [
+                '201' => $jsonRes('Subscription activated', ['success' => true, 'message' => 'Subscription activated successfully.', 'data' => ['subscription_code' => 'RSUB-1234ABCD', 'expires_at' => '2027-01-01 00:00:00', 'status' => 'active']]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/app/api/rider/subscriptions/my_subscription' => [
+        'get' => [
+            'tags' => ['Rider App - Subscriptions'],
+            'operationId' => 'getMyRiderSubscription',
+            'summary' => 'Get My Active Subscription & History (Rider)',
+            'description' => 'Returns whether the rider has an active subscription (`is_subscribed`), `active_subscription` with `remaining_seconds`, and past `history`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Subscription fetched', ['success' => true, 'message' => 'Rider subscription details fetched.', 'data' => ['is_subscribed' => true, 'active_subscription' => ['status' => 'active', 'expires_at' => '2027-01-01 00:00:00'], 'history' => []]]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+];
