@@ -6,20 +6,17 @@
 function formatVehicleCategory(array $row): array
 {
     return [
-        'id'              => (int)$row['id'],
-        'name'            => $row['name'],
-        'slug'            => $row['slug'],
-        'icon_name'       => $row['icon_name'] ?? 'motorbike',
-        'base_fare'       => (float)$row['base_fare'],
-        'per_km_rate'     => (float)$row['per_km_rate'],
-        'per_minute_rate' => (float)$row['per_minute_rate'],
-        'min_fare'        => (float)$row['min_fare'],
-        'capacity'        => (int)$row['capacity'],
-        'is_coming_soon'  => (bool)$row['is_coming_soon'],
-        'is_active'       => (bool)$row['is_active'],
-        'sort_order'      => (int)$row['sort_order'],
-        'created_at'      => $row['created_at'],
-        'updated_at'      => $row['updated_at'],
+        'id'             => (int)$row['id'],
+        'name'           => $row['name'],
+        'slug'           => $row['slug'],
+        'description'    => $row['description'],
+        'icon_name'      => $row['icon_name'] ?? 'motorbike',
+        'capacity'       => (int)$row['capacity'],
+        'is_coming_soon' => (bool)$row['is_coming_soon'],
+        'is_active'      => (bool)$row['is_active'],
+        'sort_order'     => (int)$row['sort_order'],
+        'created_at'     => $row['created_at'],
+        'updated_at'     => $row['updated_at'],
     ];
 }
 

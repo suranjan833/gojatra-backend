@@ -22,7 +22,7 @@ if ($id <= 0) {
 $fields = [];
 $params = [];
 
-$stringCols = ['name', 'icon_name'];
+$stringCols = ['name', 'description', 'icon_name'];
 foreach ($stringCols as $col) {
     if (isset($input[$col])) {
         $fields[] = "$col = ?";
@@ -39,14 +39,6 @@ if (isset($input['slug'])) {
     }
     $fields[] = 'slug = ?';
     $params[] = $slug;
-}
-
-$floatCols = ['base_fare', 'per_km_rate', 'per_minute_rate', 'min_fare'];
-foreach ($floatCols as $col) {
-    if (isset($input[$col])) {
-        $fields[] = "$col = ?";
-        $params[] = (float)$input[$col];
-    }
 }
 
 $intCols = ['capacity', 'sort_order'];

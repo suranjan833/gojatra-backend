@@ -9,9 +9,9 @@ return [
             'tags' => ['Rider App - Onboarding'],
             'operationId' => 'getAppVehicleCategories',
             'summary' => '0. Fetch Dynamic Vehicle Categories (Public)',
-            'description' => 'Returns active vehicle categories (`Go Bike`, `Go Auto`, `Go Cab`, `Go Parcel`, etc.) with `is_coming_soon` and fare details. Optional `?exclude_coming_soon=1`.',
+            'description' => 'Returns active vehicle categories (`Go Bike`, `Go Auto`, `Go Cab`, `Go Parcel`, etc.) with `description` and `is_coming_soon`. Optional `?exclude_coming_soon=1`.',
             'responses' => [
-                '200' => $jsonRes('Categories fetched', ['success' => true, 'message' => 'Vehicle categories fetched successfully.', 'data' => [['id' => 1, 'name' => 'Go Bike', 'slug' => 'bike', 'base_fare' => 20, 'per_km_rate' => 8, 'is_coming_soon' => false]]]),
+                '200' => $jsonRes('Categories fetched', ['success' => true, 'message' => 'Vehicle categories fetched successfully.', 'data' => [['id' => 1, 'name' => 'Go Bike', 'slug' => 'bike', 'description' => 'Quick 2-wheeler rides', 'is_coming_soon' => false]]]),
             ],
         ],
     ],

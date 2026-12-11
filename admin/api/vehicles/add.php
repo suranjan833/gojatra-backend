@@ -23,11 +23,8 @@ if (!empty($errors)) {
 
 $name         = trim((string)$input['name']);
 $slug         = !empty($input['slug']) ? makeVehicleSlug((string)$input['slug']) : makeVehicleSlug($name);
+$description  = isset($input['description']) ? trim((string)$input['description']) : null;
 $iconName     = trim((string)($input['icon_name'] ?? 'motorbike'));
-$baseFare     = (float)($input['base_fare'] ?? 0);
-$perKmRate    = (float)($input['per_km_rate'] ?? 0);
-$perMinRate   = (float)($input['per_minute_rate'] ?? 0);
-$minFare      = (float)($input['min_fare'] ?? 0);
 $capacity     = max(1, (int)($input['capacity'] ?? 1));
 $isComingSoon = !empty($input['is_coming_soon']) ? 1 : 0;
 $isActive     = isset($input['is_active']) ? (int)(bool)$input['is_active'] : 1;
@@ -46,12 +43,12 @@ try {
 
     $stmt = $pdo->prepare('
         INSERT INTO vehicle_categories
-        (name, slug, icon_name, base_fare, per_km_rate, per_minute_rate, min_fare, capacity, is_coming_soon, is_active, sort_order)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (name, slug, description, icon_name, capacity, is_coming_soon, is_active, sort_order)
+        VALUES (?, ?, NULLIF(?, ""), ?, ?, ?, ?, ?)
     ');
     $stmt->execute([
-        $name, $slug, $iconName, $baseFare, $perKmRate,
-        $perMinRate, $minFare, $capacity, $isComingSoon, $isActive, $sortOrder
+        $name, $slug, $description ?? '', $iconName,
+        $capacity, $isComingSoon, $isActive, $sortOrder
     ]);
 
     $id = (int)$pdo->lastInsertId();
