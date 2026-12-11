@@ -1,8 +1,8 @@
 <?php
 /**
- * App Fetch Terms & Conditions API (User / Rider App)
- * Endpoint: GET /app/api/user/terms/get
- * Optional query params: ?audience=user|rider|all, ?id=1
+ * App Fetch Terms & Conditions API (For ALL)
+ * Endpoint: GET /app/api/user/terms/get_terms
+ * Optional query param: ?id=1
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
-    $terms = fetchTermsAndConditions($pdo, false, $_GET);
+    $terms = fetchTermsAndConditions($pdo, $_GET);
     sendResponse(true, 'Terms and conditions fetched successfully.', $terms);
 } catch (PDOException $e) {
     sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);

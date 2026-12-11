@@ -146,25 +146,17 @@ return [
             'tags' => ['Admin App - Terms'],
             'operationId' => 'addTermsAndConditions',
             'summary' => 'Add Terms & Conditions (Admin)',
-            'description' => 'Creates a new Terms & Conditions entry from the admin panel. Requires `role = admin` JWT token.',
+            'description' => 'Creates a new Terms & Conditions entry (applies for ALL users & riders). Requires `role = admin` JWT token.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
                 [
                     'title' => ['type' => 'string'],
                     'content' => ['type' => 'string'],
-                    'version' => ['type' => 'string'],
-                    'audience' => ['type' => 'string', 'enum' => ['all', 'user', 'rider']],
-                    'is_active' => ['type' => 'boolean'],
-                    'replace_active' => ['type' => 'boolean'],
                 ],
                 ['title', 'content'],
                 [
                     'title' => 'GoJatra Terms & Conditions',
                     'content' => 'By using GoJatra services, you agree to comply with all platform rules and safety guidelines.',
-                    'version' => '1.0',
-                    'audience' => 'all',
-                    'is_active' => true,
-                    'replace_active' => true,
                 ]
             ),
             'responses' => [
@@ -175,9 +167,6 @@ return [
                         'id' => 1,
                         'title' => 'GoJatra Terms & Conditions',
                         'content' => 'By using GoJatra services...',
-                        'version' => '1.0',
-                        'audience' => 'all',
-                        'is_active' => true,
                         'created_by' => 1,
                     ],
                 ]),
@@ -186,12 +175,58 @@ return [
             ],
         ],
     ],
+    '/admin/api/terms/edit' => [
+        'put' => [
+            'tags' => ['Admin App - Terms'],
+            'operationId' => 'editTermsAndConditions',
+            'summary' => 'Edit Terms & Conditions (Admin)',
+            'description' => 'Updates `title` and/or `content` for a Terms & Conditions record by `id`. Supports `PUT` or `POST`. Requires `role = admin` JWT token.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                [
+                    'id' => ['type' => 'integer'],
+                    'title' => ['type' => 'string'],
+                    'content' => ['type' => 'string'],
+                ],
+                ['id'],
+                [
+                    'id' => 1,
+                    'title' => 'Updated GoJatra Terms',
+                    'content' => 'Updated terms and safety guidelines for all GoJatra users and riders.',
+                ]
+            ),
+            'responses' => [
+                '200' => $jsonRes('Terms updated', [
+                    'success' => true,
+                    'message' => 'Terms and conditions updated successfully.',
+                    'data' => ['id' => 1, 'title' => 'Updated GoJatra Terms', 'content' => 'Updated terms...'],
+                ]),
+                '401' => $err401,
+                '404' => $jsonRes('Not found', ['success' => false, 'message' => 'Terms and conditions not found.', 'data' => null]),
+            ],
+        ],
+    ],
+    '/admin/api/terms/delete' => [
+        'delete' => [
+            'tags' => ['Admin App - Terms'],
+            'operationId' => 'deleteTermsAndConditions',
+            'summary' => 'Delete Terms & Conditions (Admin)',
+            'description' => 'Deletes a Terms & Conditions record by `id` (via JSON body or `?id=`). Supports `DELETE` or `POST`. Requires `role = admin` JWT token.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(['id' => ['type' => 'integer']], ['id'], ['id' => 1]),
+            'responses' => [
+                '200' => $jsonRes('Terms deleted', ['success' => true, 'message' => 'Terms and conditions deleted successfully.', 'data' => ['id' => 1]]),
+                '401' => $err401,
+                '404' => $jsonRes('Not found', ['success' => false, 'message' => 'Terms and conditions not found.', 'data' => null]),
+            ],
+        ],
+    ],
     '/admin/api/terms/show_term' => [
         'get' => [
             'tags' => ['Admin App - Terms'],
             'operationId' => 'listAdminTermsAndConditions',
-            'summary' => 'Fetch Terms & Conditions (Admin)',
-            'description' => 'Fetches Terms & Conditions (public, no token required). Supports optional `?id=1`, `?audience=all|user|rider`, and `?include_inactive=1`.',
+            'summary' => 'Fetch Terms & Conditions (Public)',
+            'description' => 'Fetches Terms & Conditions for ALL (public, no token required). Supports optional `?id=1`.',
             'responses' => [
                 '200' => $jsonRes('Terms fetched', [
                     'success' => true,
@@ -201,9 +236,6 @@ return [
                             'id' => 1,
                             'title' => 'GoJatra Terms & Conditions',
                             'content' => 'By using GoJatra services...',
-                            'version' => '1.0',
-                            'audience' => 'all',
-                            'is_active' => true,
                         ],
                     ],
                 ]),

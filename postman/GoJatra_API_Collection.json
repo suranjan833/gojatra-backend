@@ -483,14 +483,66 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"GoJatra Terms & Conditions\",\n  \"content\": \"By using GoJatra services, you agree to our platform terms and safety guidelines.\",\n  \"version\": \"1.0\",\n  \"audience\": \"all\",\n  \"is_active\": true,\n  \"replace_active\": true\n}"
+              "raw": "{\n  \"title\": \"GoJatra Terms & Conditions\",\n  \"content\": \"By using GoJatra services, you agree to our platform terms and safety guidelines.\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/admin/api/terms/add.php",
               "host": ["{{base_url}}"],
               "path": ["admin", "api", "terms", "add.php"]
             },
-            "description": "Add a new Terms & Conditions entry from Admin."
+            "description": "Add a new Terms & Conditions entry (for ALL) from Admin."
+          }
+        },
+        {
+          "name": "2.3b Edit Terms & Conditions (Admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"title\": \"Updated GoJatra Terms & Conditions\",\n  \"content\": \"Updated platform terms and safety guidelines for all users and riders.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/terms/edit.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "terms", "edit.php"]
+            },
+            "description": "Edit Terms & Conditions by id from Admin."
+          }
+        },
+        {
+          "name": "2.3c Delete Terms & Conditions (Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/api/terms/delete.php",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "api", "terms", "delete.php"]
+            },
+            "description": "Delete Terms & Conditions by id from Admin."
           }
         },
         {
@@ -502,7 +554,7 @@
               "host": ["{{base_url}}"],
               "path": ["admin", "api", "terms", "show_term.php"]
             },
-            "description": "Fetch Terms & Conditions without token (supports ?audience=all|user|rider and ?include_inactive=1)."
+            "description": "Fetch Terms & Conditions for ALL without token."
           }
         },
         {
@@ -510,17 +562,11 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{base_url}}/app/api/user/terms/get.php?audience=user",
+              "raw": "{{base_url}}/app/api/user/terms/get_terms.php",
               "host": ["{{base_url}}"],
-              "path": ["app", "api", "user", "terms", "get.php"],
-              "query": [
-                {
-                  "key": "audience",
-                  "value": "user"
-                }
-              ]
+              "path": ["app", "api", "user", "terms", "get_terms.php"]
             },
-            "description": "Fetch active Terms & Conditions for the mobile app."
+            "description": "Fetch Terms & Conditions for ALL in the mobile app."
           }
         },
         {

@@ -1,8 +1,8 @@
 <?php
 /**
- * Admin Fetch Terms & Conditions API
- * Endpoint: GET /admin/api/terms/list
- * Optional query params: ?id=1, ?audience=all|user|rider, ?include_inactive=1
+ * Public Fetch Terms & Conditions API (For ALL)
+ * Endpoint: GET /admin/api/terms/show_term
+ * Optional query param: ?id=1
  */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
-    $terms = fetchTermsAndConditions($pdo, true, $_GET);
+    $terms = fetchTermsAndConditions($pdo, $_GET);
     sendResponse(true, 'Terms and conditions fetched successfully.', $terms);
 } catch (PDOException $e) {
     sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);
