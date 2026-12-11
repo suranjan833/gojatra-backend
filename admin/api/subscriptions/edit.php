@@ -20,8 +20,9 @@ if ($id <= 0) {
 }
 
 $calendarDate = isset($input['calendar_date']) ? trim((string)$input['calendar_date']) : (isset($input['date']) ? trim((string)$input['date']) : null);
+$startTime    = isset($input['start_time']) ? trim((string)$input['start_time']) : null;
 $endTime      = isset($input['end_time']) ? trim((string)$input['end_time']) : (isset($input['time']) ? trim((string)$input['time']) : null);
-$errors       = validateDateAndTime($calendarDate, $endTime);
+$errors       = validateDateAndTime($calendarDate, $endTime, $startTime);
 
 if (isset($input['amount']) && (!is_numeric($input['amount']) || (float)$input['amount'] <= 0)) {
     $errors['amount'][] = 'Amount must be greater than 0.';
@@ -84,6 +85,10 @@ try {
     if ($calendarDate !== null) {
         $fields[] = 'calendar_date = NULLIF(?, "")';
         $params[] = $calendarDate;
+    }
+    if ($startTime !== null) {
+        $fields[] = 'start_time = NULLIF(?, "")';
+        $params[] = $startTime;
     }
     if ($endTime !== null) {
         $fields[] = 'end_time = NULLIF(?, "")';

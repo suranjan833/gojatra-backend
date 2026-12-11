@@ -60,7 +60,7 @@ function calculateSubscriptionExpiry(
     return date('Y-m-d 00:00:00', strtotime($targetDate . ' +1 day'));
 }
 
-function validateDateAndTime(?string $date, ?string $time): array
+function validateDateAndTime(?string $date, ?string $endTime, ?string $startTime = null): array
 {
     $errors = [];
     if ($date !== null && $date !== '') {
@@ -69,12 +69,26 @@ function validateDateAndTime(?string $date, ?string $time): array
             $errors['calendar_date'][] = 'calendar_date must be in YYYY-MM-DD format.';
         }
     }
-    if ($time !== null && $time !== '') {
-        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $time)) {
+    if ($startTime !== null && $startTime !== '') {
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $startTime)) {
+            $errors['start_time'][] = 'start_time must be in HH:MM or HH:MM:SS (24-hour) format.';
+        }
+    }
+    if ($endTime !== null && $endTime !== '') {
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $endTime)) {
             $errors['end_time'][] = 'end_time must be in HH:MM or HH:MM:SS (24-hour) format.';
         }
     }
     return $errors;
+}
+
+function calculateSubscriptionStart(?string $startTime = null): string
+{
+    if ($startTime !== null && $startTime !== '') {
+        $normalizedTime = strlen($startTime) === 5 ? $startTime . ':00' : $startTime;
+        return date('Y-m-d') . ' ' . $normalizedTime;
+    }
+    return date('Y-m-d H:i:s');
 }
 
 function formatPlanRow(array $row): array
@@ -90,6 +104,7 @@ function formatPlanRow(array $row): array
         'duration_unit'       => $row['duration_unit'],
         'duration_days'       => (int)$row['duration_days'],
         'calendar_date'       => $row['calendar_date'],
+        'start_time'          => $row['start_time'] ?? null,
         'end_time'            => $row['end_time'],
         'status'              => $row['status'],
         'subscribers_count'   => isset($row['subscribers_count']) ? (int)$row['subscribers_count'] : 0,

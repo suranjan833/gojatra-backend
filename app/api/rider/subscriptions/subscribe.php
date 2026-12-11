@@ -20,10 +20,11 @@ $input        = getJsonInput();
 $planId       = (int)($input['plan_id'] ?? 0);
 $paymentMode  = strtolower(trim((string)($input['payment_mode'] ?? 'upi')));
 $calendarDate = trim((string)($input['calendar_date'] ?? $input['date'] ?? ''));
+$startTime    = trim((string)($input['start_time'] ?? ''));
 $endTime      = trim((string)($input['end_time'] ?? $input['time'] ?? ''));
 $customDays   = isset($input['days']) ? (int)$input['days'] : 0;
 
-$errors = validateDateAndTime($calendarDate ?: null, $endTime ?: null);
+$errors = validateDateAndTime($calendarDate ?: null, $endTime ?: null, $startTime ?: null);
 if ($planId <= 0) {
     $errors['plan_id'][] = 'Valid plan_id is required.';
 }
@@ -47,12 +48,13 @@ try {
 
     $amount       = (float)$plan['amount'];
     $useDate      = $calendarDate !== '' ? $calendarDate : ($plan['calendar_date'] ?? null);
+    $useStartTime = $startTime !== '' ? $startTime : ($plan['start_time'] ?? null);
     $useTime      = $endTime !== '' ? $endTime : ($plan['end_time'] ?? null);
     $durationVal  = $customDays > 0 ? $customDays : (int)$plan['duration_value'];
     $durationUnit = $customDays > 0 ? 'days' : $plan['duration_unit'];
     $durationDays = $customDays > 0 ? $customDays : (int)$plan['duration_days'];
 
-    $startsAt  = date('Y-m-d H:i:s');
+    $startsAt  = calculateSubscriptionStart($useStartTime);
     $expiresAt = calculateSubscriptionExpiry($durationVal, $durationUnit, $useDate, $useTime);
 
     if (strtotime($expiresAt) <= time()) {

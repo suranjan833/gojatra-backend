@@ -29,12 +29,12 @@ return [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'addAdminSubscription',
             'summary' => 'Create Subscription (Admin)',
-            'description' => 'Creates a subscription plan for a vehicle type (`duration_value` + `duration_unit` or `calendar_date` + optional `end_time`). If `end_time` is omitted, subscription expires at 12:00 AM midnight when the date changes.',
+            'description' => 'Creates a subscription plan (`vehicle_type`, `amount`, and mandatory `calendar_date`). `start_time` and `end_time` are optional; if `end_time` is omitted, it expires automatically at 12:00 AM midnight after `calendar_date` ends.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'calendar_date' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'status' => ['type' => 'string']],
-                ['vehicle_type', 'amount'],
-                ['vehicle_type' => 'bike', 'amount' => 499, 'duration_value' => 30, 'duration_unit' => 'days', 'calendar_date' => '2026-12-31', 'end_time' => '', 'status' => 'active']
+                ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'calendar_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'status' => ['type' => 'string']],
+                ['vehicle_type', 'amount', 'calendar_date'],
+                ['vehicle_type' => 'bike', 'amount' => 499, 'calendar_date' => '2026-12-31', 'start_time' => '09:00', 'end_time' => '', 'duration_value' => 30, 'duration_unit' => 'days', 'status' => 'active']
             ),
             'responses' => [
                 '201' => $jsonRes('Plan created', ['success' => true, 'message' => 'Subscription plan created successfully.', 'data' => ['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'amount' => 499, 'status' => 'active']]),
