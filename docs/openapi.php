@@ -131,7 +131,7 @@ $spec = [
         ['name' => 'Admin App - Users', 'description' => 'Fetch all customer users with wallet, ride counts, and saved addresses'],
         ['name' => 'Admin App - Riders', 'description' => 'Fetch riders with documents and approve, reject with reason, or block'],
         ['name' => 'Admin App - Vehicles', 'description' => 'Add, edit, delete vehicle categories, fare rates, and coming soon status'],
-        ['name' => 'Admin App - Subscriptions', 'description' => 'Create, edit, delete custom subscription plans and view rider subscribers'],
+        ['name' => 'Admin App - Subscriptions', 'description' => 'Create, edit, delete subscription plans and view rider subscribers'],
     ],
     'components' => [
         'securitySchemes' => [

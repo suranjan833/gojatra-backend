@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin Edit Custom Subscription Plan API
+ * Admin Edit Subscription API
  * Endpoint: PUT / POST /admin/api/subscriptions/edit
  */
 

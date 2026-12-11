@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared Helper for Custom Subscriptions & Midnight Expiry Calculation
+ * Shared Helper for Subscriptions & Midnight Expiry Calculation
  */
 
 function syncExpiredSubscriptions(PDO $pdo): void

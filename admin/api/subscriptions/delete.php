@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin Delete Custom Subscription Plan API
+ * Admin Delete Subscription API
  * Endpoint: DELETE / POST /admin/api/subscriptions/delete
  */
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin Fetch Custom Subscription Plans API
+ * Admin Fetch Subscriptions API
  * Endpoint: GET /admin/api/subscriptions/list
  * Optional query params: ?id=1, ?search=, ?vehicle_type=bike, ?status=active|inactive
  */

@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin Create Custom Subscription Plan API
+ * Admin Create Subscription API
  * Endpoint: POST /admin/api/subscriptions/add
  * Body: vehicle_type (or vehicle_category_id), amount, duration_value (or days),
  *       duration_unit (days|hours|months), calendar_date (YYYY-MM-DD, optional),

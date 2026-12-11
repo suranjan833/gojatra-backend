@@ -1,6 +1,6 @@
 <?php
 /**
- * OpenAPI Paths: Custom Subscriptions (Admin & Rider)
+ * OpenAPI Paths: Subscriptions (Admin & Rider)
  */
 
 return [
@@ -8,8 +8,8 @@ return [
         'get' => [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'getAdminSubscriptions',
-            'summary' => 'Fetch Custom Subscription Plans (Admin)',
-            'description' => 'Returns summary counts (`active_plans`, `total_plans`, `vehicle_types_count`) and custom subscription plans. Supports `?search=`, `?vehicle_type=`, `?status=active|inactive`, `?id=`.',
+            'summary' => 'Fetch Subscriptions (Admin)',
+            'description' => 'Returns summary counts (`active_plans`, `total_plans`, `vehicle_types_count`) and subscription plans. Supports `?search=`, `?vehicle_type=`, `?status=active|inactive`, `?id=`.',
             'security' => [['BearerAuth' => []]],
             'responses' => [
                 '200' => $jsonRes('Plans fetched', [
@@ -28,8 +28,8 @@ return [
         'post' => [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'addAdminSubscription',
-            'summary' => 'Create Custom Subscription Plan (Admin)',
-            'description' => 'Creates a custom subscription plan for a vehicle type (`duration_value` + `duration_unit` or `calendar_date` + optional `end_time`). If `end_time` is omitted, subscription expires at 12:00 AM midnight when the date changes.',
+            'summary' => 'Create Subscription (Admin)',
+            'description' => 'Creates a subscription plan for a vehicle type (`duration_value` + `duration_unit` or `calendar_date` + optional `end_time`). If `end_time` is omitted, subscription expires at 12:00 AM midnight when the date changes.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
                 ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'calendar_date' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'status' => ['type' => 'string']],
@@ -47,8 +47,8 @@ return [
         'put' => [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'editAdminSubscription',
-            'summary' => 'Edit Custom Subscription Plan (Admin)',
-            'description' => 'Updates a custom subscription plan by `id`. Supports `PUT` or `POST`.',
+            'summary' => 'Edit Subscription (Admin)',
+            'description' => 'Updates a subscription plan by `id`. Supports `PUT` or `POST`.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
                 ['id' => ['type' => 'integer'], 'amount' => ['type' => 'number'], 'duration_value' => ['type' => 'integer'], 'status' => ['type' => 'string']],
@@ -65,8 +65,8 @@ return [
         'delete' => [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'deleteAdminSubscription',
-            'summary' => 'Delete Custom Subscription Plan (Admin)',
-            'description' => 'Deletes a custom subscription plan by `id`. Supports `DELETE` or `POST`.',
+            'summary' => 'Delete Subscription (Admin)',
+            'description' => 'Deletes a subscription plan by `id`. Supports `DELETE` or `POST`.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(['id' => ['type' => 'integer']], ['id'], ['id' => 1]),
             'responses' => [
