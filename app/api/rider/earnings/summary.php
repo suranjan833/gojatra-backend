@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/earnings_helper.php';
+require_once __DIR__ . '/../../../../shared/incentives_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -26,10 +27,6 @@ if (isset($_GET['week']) && !isset($_GET['period'])) {
 $range = resolveEarningsDateRange($period, $weekOffset);
 
 try {
-    $walletStmt = $pdo->prepare('SELECT COALESCE(balance, 0.00) AS balance FROM wallets WHERE user_id = ? LIMIT 1');
-    $walletStmt->execute([$riderId]);
-    $walletBalance = (float)($walletStmt->fetchColumn() ?: 0.00);
-
     // Aggregate rides inside selected period
     $grossEarnings   = 0.00;
     $completedTrips  = 0;
@@ -80,6 +77,30 @@ try {
         }
     }
 
+    // Fetch rider vehicle type for dynamic incentive matching
+    $riderVehicle = 'all';
+    try {
+        $vehStmt = $pdo->prepare('SELECT COALESCE(vehicle_type, "all") FROM rider_profiles WHERE user_id = ? LIMIT 1');
+        $vehStmt->execute([$riderId]);
+        $riderVehicle = strtolower(trim((string)($vehStmt->fetchColumn() ?: 'all')));
+    } catch (PDOException $e) {
+        $riderVehicle = 'all';
+    }
+
+    // Evaluate dynamic admin-configured incentives and auto-credit newly achieved bonuses
+    $incentives = evaluateAndCreditRiderIncentives(
+        $pdo,
+        $riderId,
+        $riderVehicle,
+        $range['period'],
+        $range['week_offset']
+    );
+
+    // Fetch latest wallet balance after any newly credited incentives
+    $walletStmt = $pdo->prepare('SELECT COALESCE(balance, 0.00) AS balance FROM wallets WHERE user_id = ? LIMIT 1');
+    $walletStmt->execute([$riderId]);
+    $walletBalance = (float)($walletStmt->fetchColumn() ?: 0.00);
+
     // Incentives credited in this period
     $incentivesEarned = 0.00;
     try {
@@ -97,30 +118,6 @@ try {
     $payoutAccount = getRiderPayoutAccount($pdo, $riderId);
     $withdrawals   = getRiderWithdrawals($pdo, $riderId, 5);
     $latestWdrStatus = !empty($withdrawals) ? ucfirst((string)$withdrawals[0]['status']) : 'Ready for Settlement';
-
-    // Dynamic quest targets based on rider's completed rides in the period
-    $incentives = [
-        [
-            'id'              => 'quest_5_rides',
-            'title'           => 'Starter Hustle (5 Rides)',
-            'description'     => 'Complete 5 rides in this period to earn a bonus.',
-            'completed_rides' => min($completedTrips, 5),
-            'target_rides'    => 5,
-            'bonus_amount'    => 75,
-            'expires_at'      => $range['end_at'],
-            'is_claimed'      => $completedTrips >= 5,
-        ],
-        [
-            'id'              => 'quest_12_rides',
-            'title'           => 'Peak Captain Quest (12 Rides)',
-            'description'     => 'Complete 12 rides in this period for extra payout.',
-            'completed_rides' => min($completedTrips, 12),
-            'target_rides'    => 12,
-            'bonus_amount'    => 200,
-            'expires_at'      => $range['end_at'],
-            'is_claimed'      => $completedTrips >= 12,
-        ],
-    ];
 
     sendResponse(true, 'Earnings summary fetched successfully.', [
         'period'      => $range['period'],
