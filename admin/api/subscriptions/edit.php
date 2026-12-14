@@ -46,22 +46,12 @@ try {
     $fields = [];
     $params = [];
 
-    if (!empty($input['vehicle_category_id']) || !empty($input['vehicle_type'])) {
-        if (!empty($input['vehicle_category_id'])) {
-            $vStmt = $pdo->prepare('SELECT id, slug FROM vehicle_categories WHERE id = ? LIMIT 1');
-            $vStmt->execute([(int)$input['vehicle_category_id']]);
-        } else {
-            $vStmt = $pdo->prepare('SELECT id, slug FROM vehicle_categories WHERE slug = ? LIMIT 1');
-            $vStmt->execute([trim((string)$input['vehicle_type'])]);
+    if (!empty($input['vehicle_type'])) {
+        $vehicleType = normalizeVehicleType((string)$input['vehicle_type']);
+        if ($vehicleType !== '') {
+            $fields[] = 'vehicle_type = ?';
+            $params[] = $vehicleType;
         }
-        $veh = $vStmt->fetch();
-        if (!$veh) {
-            sendResponse(false, 'Selected vehicle category not found.', null, 404);
-        }
-        $fields[] = 'vehicle_category_id = ?';
-        $params[] = (int)$veh['id'];
-        $fields[] = 'vehicle_type = ?';
-        $params[] = $veh['slug'];
     }
 
     if (isset($input['amount'])) {

@@ -19,6 +19,11 @@ function syncExpiredSubscriptions(PDO $pdo): void
     ');
 }
 
+function normalizeVehicleType(string $type): string
+{
+    return strtolower((string)preg_replace('/\s+/', '_', trim($type)));
+}
+
 function normalizeDurationDays(int $value, string $unit): int
 {
     return match ($unit) {
@@ -150,12 +155,11 @@ function formatPlanRow(array $row): array
     $isExpired        = $expiresAt !== null ? (strtotime($expiresAt) <= time()) : false;
 
     return [
-        'id'                  => (int)$row['id'],
-        'plan_code'           => $row['plan_code'],
-        'vehicle_category_id' => $row['vehicle_category_id'] !== null ? (int)$row['vehicle_category_id'] : null,
-        'vehicle_type'        => $row['vehicle_type'],
-        'vehicle_name'        => $row['vehicle_name'] ?? ucfirst($row['vehicle_type']),
-        'amount'              => (float)$row['amount'],
+        'id'                => (int)$row['id'],
+        'plan_code'         => $row['plan_code'],
+        'vehicle_type'      => $row['vehicle_type'],
+        'vehicle_name'      => $row['vehicle_name'] ?? ucwords(str_replace('_', ' ', $row['vehicle_type'])),
+        'amount'            => (float)$row['amount'],
         'duration_value'      => (int)$row['duration_value'],
         'duration_unit'       => $row['duration_unit'],
         'duration_days'       => (int)$row['duration_days'],

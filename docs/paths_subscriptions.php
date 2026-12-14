@@ -29,7 +29,7 @@ return [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'addAdminSubscription',
             'summary' => 'Create Subscription (Admin)',
-            'description' => 'Creates a subscription plan (`vehicle_type`, `amount`, `from_date`, and `to_date` where `to_date` is the end point). `start_time` and `end_time` are optional; if `end_time` is omitted, it expires automatically at 12:00 AM midnight after `to_date` ends.',
+            'description' => 'Creates a subscription plan (`vehicle_type` e.g. `bike`, `auto`, `sedan`, `ac_sedan`, `prime`, `amount`, `from_date`, and `to_date`). `start_time` and `end_time` are optional; if `end_time` is omitted, it expires automatically at 12:00 AM midnight after `to_date` ends.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
                 ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'status' => ['type' => 'string']],

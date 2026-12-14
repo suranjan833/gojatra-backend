@@ -2,7 +2,7 @@
 /**
  * Admin Create Subscription API
  * Endpoint: POST /admin/api/subscriptions/add
- * Required: vehicle_type (or vehicle_category_id), amount, from_date (YYYY-MM-DD), to_date (YYYY-MM-DD)
+ * Required: vehicle_type, amount, from_date (YYYY-MM-DD), to_date (YYYY-MM-DD)
  * Optional: start_time (HH:MM), end_time (HH:MM), duration_value, duration_unit, status
  * Note: to_date is the end point. If end_time is omitted, subscription expires at 12:00 AM midnight after to_date ends.
  */
@@ -18,9 +18,8 @@ $authAdmin = authenticate($pdo, 'admin');
 $adminId   = (int)$authAdmin['user_id'];
 
 $input = getJsonInput();
-$vehicleCategoryId = !empty($input['vehicle_category_id']) ? (int)$input['vehicle_category_id'] : null;
-$vehicleType       = trim((string)($input['vehicle_type'] ?? ''));
-$amount            = $input['amount'] ?? null;
+$vehicleType   = normalizeVehicleType((string)($input['vehicle_type'] ?? ''));
+$amount        = $input['amount'] ?? null;
 $durationValue     = (int)($input['duration_value'] ?? $input['days'] ?? $input['duration_days'] ?? 0);
 $durationUnit      = strtolower(trim((string)($input['duration_unit'] ?? 'days')));
 $fromDate          = trim((string)($input['from_date'] ?? $input['start_date'] ?? ''));
@@ -31,8 +30,8 @@ $status            = strtolower(trim((string)($input['status'] ?? 'active')));
 
 $errors = validateDateRangeAndTime($fromDate ?: null, $toDate ?: null, $startTime ?: null, $endTime ?: null);
 
-if ($vehicleCategoryId === null && $vehicleType === '') {
-    $errors['vehicle_type'][] = 'vehicle_type or vehicle_category_id is required.';
+if ($vehicleType === '') {
+    $errors['vehicle_type'][] = 'vehicle_type is required (e.g., bike, auto, sedan, ac_sedan, prime).';
 }
 if (!is_numeric($amount) || (float)$amount <= 0) {
     $errors['amount'][] = 'Valid positive subscription amount is required.';
@@ -54,19 +53,6 @@ if (!empty($errors)) {
 }
 
 try {
-    if ($vehicleCategoryId !== null) {
-        $vStmt = $pdo->prepare('SELECT id, slug FROM vehicle_categories WHERE id = ? LIMIT 1');
-        $vStmt->execute([$vehicleCategoryId]);
-    } else {
-        $vStmt = $pdo->prepare('SELECT id, slug FROM vehicle_categories WHERE slug = ? LIMIT 1');
-        $vStmt->execute([$vehicleType]);
-    }
-    $veh = $vStmt->fetch();
-
-    if (!$veh) {
-        sendResponse(false, 'Selected vehicle category not found.', null, 404);
-    }
-
     $finalDurationValue = $durationValue > 0
         ? $durationValue
         : max(1, (int)round((strtotime($toDate) - strtotime($fromDate)) / 86400) + 1);
@@ -76,12 +62,11 @@ try {
     $stmt = $pdo->prepare('
         INSERT INTO subscription_plans
         (plan_code, vehicle_category_id, vehicle_type, amount, duration_value, duration_unit, duration_days, from_date, to_date, start_time, end_time, status, created_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), NULLIF(?, ""), ?, ?)
+        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), NULLIF(?, ""), ?, ?)
     ');
     $stmt->execute([
         $planCode,
-        (int)$veh['id'],
-        $veh['slug'],
+        $vehicleType,
         (float)$amount,
         $finalDurationValue,
         $durationUnit,
