@@ -17,6 +17,7 @@ $riderId   = (int)$authRider['user_id'];
 
 $input      = getJsonInput();
 $docType    = trim((string)($input['type'] ?? $input['doc_type'] ?? ''));
+$side       = strtolower(trim((string)($input['side'] ?? '')));
 $docLabel   = trim((string)($input['doc_label'] ?? $input['label'] ?? ''));
 $docNumber  = trim((string)($input['doc_number'] ?? ''));
 $expiryDate = trim((string)($input['expiry_date'] ?? ''));
@@ -28,9 +29,10 @@ if (!in_array($docType, $allowedTypes, true)) {
 }
 
 // Check if rider_profiles row exists (must finish profile step first)
-$profStmt = $pdo->prepare('SELECT id FROM rider_profiles WHERE user_id = ? LIMIT 1');
+$profStmt = $pdo->prepare('SELECT id, kyc_status, selfie_path FROM rider_profiles WHERE user_id = ? LIMIT 1');
 $profStmt->execute([$riderId]);
-if (!$profStmt->fetch()) {
+$profileRow = $profStmt->fetch();
+if (!$profileRow) {
     sendResponse(false, 'Please complete your rider profile details before uploading KYC.', null, 400);
 }
 
@@ -46,6 +48,9 @@ if ($uploadedFile && !empty($uploadedFile['tmp_name'])) {
 
 try {
     if ($docType === 'selfie') {
+        if (!empty($profileRow['selfie_path']) && $profileRow['selfie_path'] !== $savedPath) {
+            deleteRiderUploadedFile($profileRow['selfie_path']);
+        }
         $pdo->prepare('UPDATE rider_profiles SET selfie_path = ? WHERE user_id = ?')->execute([$savedPath, $riderId]);
         sendResponse(true, 'Live selfie uploaded successfully.', [
             'selfie_path' => $savedPath,
@@ -53,50 +58,29 @@ try {
         ]);
     }
 
-    $defaultLabels = [
-        'dl'        => 'Driving Licence',
-        'rc'        => 'Vehicle Registration (RC)',
-        'id_proof'  => 'Aadhaar / PAN Card',
-        'insurance' => 'Vehicle Insurance',
-        'other'     => 'Other Document',
-    ];
-    $finalLabel = $docLabel !== '' ? $docLabel : $defaultLabels[$docType];
+    $savedId = upsertRiderDocument(
+        $pdo,
+        $riderId,
+        $docType,
+        $docLabel,
+        $docNumber,
+        $savedPath,
+        $expiryDate,
+        $side,
+        'pending'
+    );
 
-    // Replace existing doc for required types (keep multiple for 'other')
-    if ($docType !== 'other') {
-        $existing = $pdo->prepare('SELECT id FROM rider_documents WHERE user_id = ? AND doc_type = ? LIMIT 1');
-        $existing->execute([$riderId, $docType]);
-        $row = $existing->fetch();
-
-        if ($row) {
-            $pdo->prepare('
-                UPDATE rider_documents
-                SET doc_label = ?, doc_number = NULLIF(?, ""), file_path = ?,
-                    expiry_date = NULLIF(?, ""), status = "pending", rejection_reason = NULL
-                WHERE id = ?
-            ')->execute([$finalLabel, $docNumber, $savedPath, $expiryDate, (int)$row['id']]);
-        } else {
-            $pdo->prepare('
-                INSERT INTO rider_documents (user_id, doc_type, doc_label, doc_number, file_path, expiry_date, status)
-                VALUES (?, ?, ?, NULLIF(?, ""), ?, NULLIF(?, ""), "pending")
-            ')->execute([$riderId, $docType, $finalLabel, $docNumber, $savedPath, $expiryDate]);
-        }
-
-        // Sync DL / RC numbers on rider_profiles if provided
-        if ($docType === 'dl' && $docNumber !== '') {
-            $pdo->prepare('UPDATE rider_profiles SET license_number = ? WHERE user_id = ?')->execute([$docNumber, $riderId]);
-        } elseif ($docType === 'rc' && $docNumber !== '') {
-            $pdo->prepare('UPDATE rider_profiles SET rc_number = ? WHERE user_id = ?')->execute([$docNumber, $riderId]);
-        }
-    } else {
-        $pdo->prepare('
-            INSERT INTO rider_documents (user_id, doc_type, doc_label, doc_number, file_path, expiry_date, status)
-            VALUES (?, "other", ?, NULLIF(?, ""), ?, NULLIF(?, ""), "pending")
-        ')->execute([$riderId, $finalLabel, $docNumber, $savedPath, $expiryDate]);
+    if (($profileRow['kyc_status'] ?? '') === 'approved') {
+        $pdo->prepare('UPDATE rider_profiles SET kyc_status = "pending_approval", is_verified = 0, is_online = 0 WHERE user_id = ?')
+            ->execute([$riderId]);
+        $pdo->prepare('UPDATE users SET status = "pending_approval" WHERE id = ? AND role = "rider"')
+            ->execute([$riderId]);
     }
 
-    sendResponse(true, "$finalLabel uploaded successfully.", [
+    sendResponse(true, 'Document uploaded successfully.', [
+        'doc_id'    => $savedId,
         'doc_type'  => $docType,
+        'side'      => $side !== '' ? $side : null,
         'file_path' => $savedPath,
         'progress'  => getRiderProgress($pdo, $riderId),
     ]);

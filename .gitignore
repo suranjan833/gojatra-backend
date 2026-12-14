@@ -21,3 +21,4 @@ config/database.php
 
 # Uploaded user/rider documents
 uploads/
+admin.md

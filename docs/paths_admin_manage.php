@@ -76,16 +76,54 @@ return [
         'post' => [
             'tags' => ['Admin App - Riders'],
             'operationId' => 'reviewAdminRider',
-            'summary' => 'Approve / Reject / Block Rider',
-            'description' => 'Admin action on a rider: `approve`, `reject` (requires `reason`, optional `rejected_docs` array like `["dl","rc"]`), `block` (requires `reason`), or `unblock`.',
+            'summary' => 'Approve / Reject / Block Rider or Review Single Document',
+            'description' => 'Admin action on a rider (`approve`, `reject`, `block`, `unblock`) or individual document (`approve_doc`, `reject_doc`, `delete_doc` with `doc_id` or `doc_type`). `approve` requires selfie and all 4 required docs to be approved (or `approve_all_docs: true`).',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['rider_id' => ['type' => 'integer'], 'action' => ['type' => 'string'], 'reason' => ['type' => 'string'], 'rejected_docs' => ['type' => 'array']],
+                ['rider_id' => ['type' => 'integer'], 'action' => ['type' => 'string'], 'reason' => ['type' => 'string'], 'doc_id' => ['type' => 'integer'], 'doc_type' => ['type' => 'string'], 'rejected_docs' => ['type' => 'array'], 'rejected_doc_ids' => ['type' => 'array'], 'approve_all_docs' => ['type' => 'boolean']],
                 ['rider_id', 'action'],
-                ['rider_id' => 2, 'action' => 'reject', 'reason' => 'Driving Licence expired or invalid', 'rejected_docs' => ['dl']]
+                ['rider_id' => 2, 'action' => 'reject_doc', 'doc_type' => 'dl', 'reason' => 'Driving Licence expired or invalid']
             ),
             'responses' => [
-                '200' => $jsonRes('Action applied', ['success' => true, 'message' => 'Rider application rejected.', 'data' => ['rider_id' => 2, 'action' => 'reject', 'reason' => 'Driving Licence expired or invalid']]),
+                '200' => $jsonRes('Action applied', ['success' => true, 'message' => 'Document rejected successfully.', 'data' => ['rider_id' => 2, 'action' => 'reject_doc', 'reason' => 'Driving Licence expired or invalid']]),
+                '401' => $err401,
+                '422' => $err422,
+            ],
+        ],
+    ],
+    '/admin/api/riders/delete_document' => [
+        'delete' => [
+            'tags' => ['Admin App - Riders'],
+            'operationId' => 'deleteAdminRiderDocument',
+            'summary' => 'Delete Specific Rider Document (Admin)',
+            'description' => 'Deletes a specific document (`doc_id` or `doc_type` including `selfie`) for a rider and removes its file. Supports `DELETE` or `POST`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['rider_id' => ['type' => 'integer'], 'doc_id' => ['type' => 'integer'], 'doc_type' => ['type' => 'string'], 'reason' => ['type' => 'string']],
+                ['rider_id'],
+                ['rider_id' => 2, 'doc_type' => 'dl', 'reason' => 'Blurry image removed by admin']
+            ),
+            'responses' => [
+                '200' => $jsonRes('Document deleted', ['success' => true, 'message' => 'Document deleted successfully.']),
+                '401' => $err401,
+                '404' => $jsonRes('Not found', ['success' => false, 'message' => 'Document not found for this rider.', 'data' => null]),
+            ],
+        ],
+    ],
+    '/admin/api/riders/upload_document' => [
+        'post' => [
+            'tags' => ['Admin App - Riders'],
+            'operationId' => 'uploadAdminRiderDocument',
+            'summary' => 'Upload / Replace Rider Document from Admin',
+            'description' => 'Uploads or replaces a specific rider document (`selfie|dl|rc|id_proof|insurance|other`) with optional `side` (`front|back`), `doc_id`, `status` (`approved|pending`), and `auto_approve`. Supports multipart file upload or `file_url`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                ['rider_id' => ['type' => 'integer'], 'doc_type' => ['type' => 'string'], 'side' => ['type' => 'string'], 'doc_id' => ['type' => 'integer'], 'doc_label' => ['type' => 'string'], 'doc_number' => ['type' => 'string'], 'expiry_date' => ['type' => 'string'], 'status' => ['type' => 'string'], 'auto_approve' => ['type' => 'boolean'], 'file_url' => ['type' => 'string']],
+                ['rider_id', 'doc_type'],
+                ['rider_id' => 2, 'doc_type' => 'dl', 'side' => 'front', 'status' => 'approved', 'file_url' => 'uploads/riders/2/dl_front.jpg']
+            ),
+            'responses' => [
+                '200' => $jsonRes('Document uploaded', ['success' => true, 'message' => 'Document uploaded successfully by admin.']),
                 '401' => $err401,
                 '422' => $err422,
             ],

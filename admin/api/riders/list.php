@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/rider_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -89,20 +90,23 @@ try {
         foreach ($docStmt->fetchAll() as $doc) {
             $rId = (int)$doc['user_id'];
             unset($doc['user_id']);
-            $doc['id'] = (int)$doc['id'];
+            $doc['id']          = (int)$doc['id'];
+            $doc['is_verified'] = ($doc['status'] === 'approved');
             $docsByRider[$rId][] = $doc;
         }
     }
 
     foreach ($riders as &$r) {
         $rId = (int)$r['id'];
+        $docs = $docsByRider[$rId] ?? [];
         $r['id']             = $rId;
         $r['wallet_balance'] = (float)$r['wallet_balance'];
         $r['is_online']      = (bool)$r['is_online'];
         $r['is_verified']    = (bool)$r['is_verified'];
         $r['rating']         = (float)($r['rating'] ?? 5.00);
         $r['total_rides']    = (int)($r['total_rides'] ?? 0);
-        $r['documents']      = $docsByRider[$rId] ?? [];
+        $r['documents']      = $docs;
+        $r['doc_summary']    = getRiderKycReviewSummary($pdo, $rId);
     }
     unset($r);
 
