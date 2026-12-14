@@ -1,9 +1,5 @@
 <?php
-/**
- * Rider Live Dashboard & Duty Toggle API
- * Endpoint: GET  /app/api/rider/dashboard/home (Fetch live status, earnings, trips, KYC)
- *           POST /app/api/rider/dashboard/home (Toggle duty: {"is_online": true|false})
- */
+
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
