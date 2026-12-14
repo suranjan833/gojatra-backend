@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
+require_once __DIR__ . '/../../../../shared/cleanup_incomplete_signups.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -22,9 +23,15 @@ $phone = trim($input['phone']);
 // 429 Rate Limiter: Max 5 OTP requests per 60 seconds
 checkRateLimit($pdo, 'rider_check', $phone, 5, 60);
 
+runPeriodicIncompleteSignupCleanup($pdo, 3);
+
 $stmt = $pdo->prepare('SELECT id, name, status FROM users WHERE phone = ? AND role = "rider" LIMIT 1');
 $stmt->execute([$phone]);
 $rider = $stmt->fetch();
+
+if ($rider && purgeExpiredIncompleteSignups($pdo, 3, (int)$rider['id']) > 0) {
+    $rider = false;
+}
 
 if ($rider && $rider['status'] === 'suspended') {
     sendResponse(false, 'Your rider account has been suspended. Please contact support.', null, 403);

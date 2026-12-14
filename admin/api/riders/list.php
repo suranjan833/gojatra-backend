@@ -7,12 +7,14 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/rider_helper.php';
+require_once __DIR__ . '/../../../shared/cleanup_incomplete_signups.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
 }
 
 authenticate($pdo, 'admin');
+runPeriodicIncompleteSignupCleanup($pdo, 3);
 
 try {
     $where  = ['u.role = "rider"'];
