@@ -3,6 +3,8 @@
  * Global Bootstrap (Loads $pdo and all simple helper functions)
  */
 
+date_default_timezone_set('Asia/Kolkata');
+
 $config = require __DIR__ . '/../config/database.php';
 if (($config['app']['env'] ?? 'development') === 'development') {
     ini_set('display_errors', '1');

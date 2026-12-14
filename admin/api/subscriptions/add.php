@@ -1,11 +1,5 @@
 <?php
-/**
- * Admin Create Subscription API
- * Endpoint: POST /admin/api/subscriptions/add
- * Required: vehicle_type, amount, from_date (YYYY-MM-DD), to_date (YYYY-MM-DD)
- * Optional: start_time (HH:MM), end_time (HH:MM), duration_value, duration_unit, status
- * Note: to_date is the end point. If end_time is omitted, subscription expires at 12:00 AM midnight after to_date ends.
- */
+
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/subscription_helper.php';
