@@ -1,10 +1,5 @@
 <?php
-/**
- * Rider Subscribe / Purchase Plan API
- * Endpoint: POST /app/api/rider/subscriptions/subscribe
- * Body: {"plan_id": 1, "payment_mode": "upi|wallet|card|netbanking|cash",
- *        "calendar_date": "2026-12-20" (optional), "end_time": "18:00" (optional)}
- */
+
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
@@ -81,42 +76,19 @@ try {
     }
 
     // Expire any previous active subscription before activating new one
-    $pdo->prepare('UPDATE rider_subscriptions SET status = "expired" WHERE rider_id = ? AND status = "active"')
-        ->execute([$riderId]);
-
-    $subCode = 'RSUB-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
-    $txnRef  = 'TXN-' . strtoupper(substr(bin2hex(random_bytes(5)), 0, 10));
-
-    $pdo->prepare('
-        INSERT INTO rider_subscriptions
-        (subscription_code, rider_id, plan_id, vehicle_type, amount_paid, payment_mode, txn_reference, duration_days, starts_at, expires_at, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "active")
-    ')->execute([$subCode, $riderId, $planId, $plan['vehicle_type'], $amount, $paymentMode, $txnRef, $durationDays, $startsAt, $expiresAt]);
-
-    $subId = (int)$pdo->lastInsertId();
-
-    $pdo->prepare('
-        INSERT INTO transactions (txn_reference, user_id, amount, type, category, payment_mode, status, notes)
-        VALUES (?, ?, ?, "debit", "subscription", ?, "success", ?)
-    ')->execute([$txnRef, $riderId, $amount, $paymentMode, "Rider subscription $subCode ({$plan['plan_code']})"]);
+    $activated = activateRiderSubscription(
+        $pdo,
+        $riderId,
+        $plan,
+        $startsAt,
+        $expiresAt,
+        $durationDays,
+        $paymentMode
+    );
 
     $pdo->commit();
 
-    sendResponse(true, 'Subscription activated successfully.', [
-        'id'                => $subId,
-        'subscription_code' => $subCode,
-        'plan_id'           => $planId,
-        'plan_code'         => $plan['plan_code'],
-        'vehicle_type'      => $plan['vehicle_type'],
-        'amount_paid'       => $amount,
-        'payment_mode'      => $paymentMode,
-        'txn_reference'     => $txnRef,
-        'duration_days'     => $durationDays,
-        'starts_at'         => $startsAt,
-        'expires_at'        => $expiresAt,
-        'remaining_seconds' => max(0, strtotime($expiresAt) - time()),
-        'status'            => 'active',
-    ], 201);
+    sendResponse(true, 'Subscription activated successfully.', $activated, 201);
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();

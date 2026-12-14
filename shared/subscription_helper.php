@@ -178,3 +178,142 @@ function formatPlanRow(array $row): array
         'updated_at'          => $row['updated_at'],
     ];
 }
+
+function getRiderSubscriptionState(PDO $pdo, int $riderId): array
+{
+    $active = null;
+    $lastSub = null;
+    $subStatus = 'none';
+
+    try {
+        syncExpiredSubscriptions($pdo);
+
+        $activeStmt = $pdo->prepare('
+            SELECT rs.*, sp.plan_code, vc.name AS vehicle_name
+            FROM rider_subscriptions rs
+            LEFT JOIN subscription_plans sp ON rs.plan_id = sp.id
+            LEFT JOIN vehicle_categories vc ON rs.vehicle_type = vc.slug
+            WHERE rs.rider_id = ? AND rs.status = "active" AND rs.expires_at > NOW()
+            ORDER BY rs.id DESC LIMIT 1
+        ');
+        $activeStmt->execute([$riderId]);
+        $row = $activeStmt->fetch();
+
+        if ($row) {
+            $remSec = max(0, strtotime($row['expires_at']) - time());
+            $active = [
+                'id'                => (int)$row['id'],
+                'subscription_code' => $row['subscription_code'],
+                'plan_id'           => (int)$row['plan_id'],
+                'plan_code'         => $row['plan_code'],
+                'vehicle_type'      => $row['vehicle_type'],
+                'vehicle_name'      => $row['vehicle_name'] ?? ucfirst((string)$row['vehicle_type']),
+                'amount_paid'       => (float)$row['amount_paid'],
+                'payment_mode'      => $row['payment_mode'],
+                'txn_reference'     => $row['txn_reference'],
+                'duration_days'     => (int)$row['duration_days'],
+                'starts_at'         => $row['starts_at'],
+                'expires_at'        => $row['expires_at'],
+                'remaining_seconds' => $remSec,
+                'remaining_days'    => (int)ceil($remSec / 86400),
+                'status'            => $row['status'],
+            ];
+            $subStatus = 'active';
+        } else {
+            // Ensure expired/unsubscribed riders cannot stay online
+            $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ? AND is_online = 1')
+                ->execute([$riderId]);
+
+            $lastStmt = $pdo->prepare('
+                SELECT rs.id, rs.subscription_code, rs.plan_id, sp.plan_code, rs.vehicle_type,
+                       rs.amount_paid, rs.starts_at, rs.expires_at, rs.status
+                FROM rider_subscriptions rs
+                LEFT JOIN subscription_plans sp ON rs.plan_id = sp.id
+                WHERE rs.rider_id = ?
+                ORDER BY rs.id DESC LIMIT 1
+            ');
+            $lastStmt->execute([$riderId]);
+            $lastRow = $lastStmt->fetch();
+            if ($lastRow) {
+                $subStatus = 'expired';
+                $lastSub = [
+                    'id'                => (int)$lastRow['id'],
+                    'subscription_code' => $lastRow['subscription_code'],
+                    'plan_id'           => (int)$lastRow['plan_id'],
+                    'plan_code'         => $lastRow['plan_code'],
+                    'vehicle_type'      => $lastRow['vehicle_type'],
+                    'amount_paid'       => (float)$lastRow['amount_paid'],
+                    'starts_at'         => $lastRow['starts_at'],
+                    'expires_at'        => $lastRow['expires_at'],
+                    'status'            => $lastRow['status'],
+                ];
+            }
+        }
+    } catch (PDOException $e) {
+        // Keep safe defaults if subscription tables are unavailable
+    }
+
+    return [
+        'has_active_subscription' => $active !== null,
+        'subscription_status'     => $subStatus,
+        'active_subscription'     => $active,
+        'last_subscription'       => $lastSub,
+    ];
+}
+
+function activateRiderSubscription(
+    PDO $pdo,
+    int $riderId,
+    array $plan,
+    string $startsAt,
+    string $expiresAt,
+    int $durationDays,
+    string $paymentMode,
+    ?string $txnRef = null,
+    ?string $notes = null
+): array {
+    $amount = (float)$plan['amount'];
+    $planId = (int)$plan['id'];
+    $planCode = (string)($plan['plan_code'] ?? '');
+    $vehicleType = (string)$plan['vehicle_type'];
+
+    $pdo->prepare('UPDATE rider_subscriptions SET status = "expired" WHERE rider_id = ? AND status = "active"')
+        ->execute([$riderId]);
+
+    $subCode = 'RSUB-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+    $finalTxnRef = ($txnRef !== null && $txnRef !== '')
+        ? $txnRef
+        : 'TXN-' . strtoupper(substr(bin2hex(random_bytes(5)), 0, 10));
+
+    $pdo->prepare('
+        INSERT INTO rider_subscriptions
+        (subscription_code, rider_id, plan_id, vehicle_type, amount_paid, payment_mode, txn_reference, duration_days, starts_at, expires_at, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "active")
+    ')->execute([$subCode, $riderId, $planId, $vehicleType, $amount, $paymentMode, $finalTxnRef, $durationDays, $startsAt, $expiresAt]);
+
+    $subId = (int)$pdo->lastInsertId();
+    $txnNote = $notes ?: "Rider subscription $subCode ($planCode)";
+
+    $pdo->prepare('
+        INSERT INTO transactions (txn_reference, user_id, amount, type, category, payment_mode, status, notes)
+        VALUES (?, ?, ?, "debit", "subscription", ?, "success", ?)
+    ')->execute([$finalTxnRef, $riderId, $amount, $paymentMode, $txnNote]);
+
+    $remSec = max(0, strtotime($expiresAt) - time());
+    return [
+        'id'                => $subId,
+        'subscription_code' => $subCode,
+        'plan_id'           => $planId,
+        'plan_code'         => $planCode,
+        'vehicle_type'      => $vehicleType,
+        'amount_paid'       => $amount,
+        'payment_mode'      => $paymentMode,
+        'txn_reference'     => $finalTxnRef,
+        'duration_days'     => $durationDays,
+        'starts_at'         => $startsAt,
+        'expires_at'        => $expiresAt,
+        'remaining_seconds' => $remSec,
+        'remaining_days'    => (int)ceil($remSec / 86400),
+        'status'            => 'active',
+    ];
+}

@@ -132,4 +132,47 @@ return [
             ],
         ],
     ],
+    '/app/api/rider/subscriptions/create_order' => [
+        'post' => [
+            'tags' => ['Rider App - Subscriptions'],
+            'operationId' => 'createCashfreeSubscriptionOrder',
+            'summary' => 'Create Cashfree Subscription Payment Order (Rider)',
+            'description' => 'Creates a Cashfree PG order for the selected `plan_id` and returns `order_id`, `payment_session_id`, and `environment`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(['plan_id' => ['type' => 'integer']], ['plan_id'], ['plan_id' => 1]),
+            'responses' => [
+                '201' => $jsonRes('Order created', ['success' => true, 'message' => 'Cashfree payment order created.', 'data' => ['order_id' => 'CF_SUB_2_1700000000_ABC123', 'payment_session_id' => 'session_...', 'environment' => 'SANDBOX']]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/app/api/rider/subscriptions/verify_payment' => [
+        'post' => [
+            'tags' => ['Rider App - Subscriptions'],
+            'operationId' => 'verifyCashfreeSubscriptionPayment',
+            'summary' => 'Verify Cashfree Payment & Activate Subscription (Rider)',
+            'description' => 'Verifies `order_id` directly with Cashfree PG API and activates the subscription if `PAID`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(['order_id' => ['type' => 'string']], ['order_id'], ['order_id' => 'CF_SUB_2_1700000000_ABC123']),
+            'responses' => [
+                '200' => $jsonRes('Payment verified', ['success' => true, 'message' => 'Payment verified & subscription activated successfully.', 'data' => ['is_subscribed' => true]]),
+                '400' => $err422,
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/admin/api/subscriptions/manage_subscriber' => [
+        'post' => [
+            'tags' => ['Admin App - Subscriptions'],
+            'operationId' => 'manageAdminSubscriber',
+            'summary' => 'Manually Activate or Cancel Rider Subscription (Admin)',
+            'description' => 'Admin can manually `activate` a plan for a rider or `cancel` an active subscription (also sets `is_online = 0`).',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(['rider_id' => ['type' => 'integer'], 'action' => ['type' => 'string'], 'plan_id' => ['type' => 'integer']], ['rider_id', 'action'], ['rider_id' => 2, 'action' => 'activate', 'plan_id' => 1]),
+            'responses' => [
+                '200' => $jsonRes('Updated', ['success' => true, 'message' => 'Rider subscription cancelled and duty set offline.']),
+                '401' => $err401,
+            ],
+        ],
+    ],
 ];

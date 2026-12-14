@@ -1,17 +1,20 @@
 <?php
 /**
  * Rider Duty On / Off API
- * Endpoint: GET  /app/api/rider/dashboard/duty (Get current duty status)
+ * Endpoint: GET  /app/api/rider/dashboard/duty (Get current duty & subscription status)
  *           POST /app/api/rider/dashboard/duty (Turn duty ON/OFF: {"is_online": true|false, "reason": "...", "lat": ..., "lng": ...})
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
 $method    = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
+    $subState = getRiderSubscriptionState($pdo, $riderId);
+
     $stmt = $pdo->prepare('
         SELECT u.status AS account_status, rp.is_online, rp.is_verified, rp.kyc_status,
                rp.current_lat, rp.current_lng
@@ -27,13 +30,19 @@ if ($method === 'GET') {
         sendResponse(false, 'Rider not found.', null, 404);
     }
 
+    $isOnline = $subState['has_active_subscription'] ? (bool)$rider['is_online'] : false;
+
     sendResponse(true, 'Duty status fetched.', [
-        'is_online'      => (bool)$rider['is_online'],
-        'is_verified'    => (bool)$rider['is_verified'],
-        'kyc_status'     => $rider['kyc_status'] ?? 'incomplete',
-        'account_status' => $rider['account_status'],
-        'current_lat'    => $rider['current_lat'] !== null ? (float)$rider['current_lat'] : null,
-        'current_lng'    => $rider['current_lng'] !== null ? (float)$rider['current_lng'] : null,
+        'is_online'               => $isOnline,
+        'is_verified'             => (bool)$rider['is_verified'],
+        'kyc_status'              => $rider['kyc_status'] ?? 'incomplete',
+        'account_status'          => $rider['account_status'],
+        'current_lat'             => $rider['current_lat'] !== null ? (float)$rider['current_lat'] : null,
+        'current_lng'             => $rider['current_lng'] !== null ? (float)$rider['current_lng'] : null,
+        'has_active_subscription' => $subState['has_active_subscription'],
+        'subscription_status'     => $subState['subscription_status'],
+        'active_subscription'     => $subState['active_subscription'],
+        'last_subscription'       => $subState['last_subscription'],
     ]);
 }
 
@@ -70,15 +79,19 @@ if ($method === 'POST') {
         ], 403);
     }
 
-    // Check if rider has an active subscription (if rider_subscriptions table exists)
-    $hasActiveSub = false;
-    try {
-        $pdo->exec('UPDATE rider_subscriptions SET status = "expired" WHERE status = "active" AND expires_at <= NOW()');
-        $subCheck = $pdo->prepare('SELECT id FROM rider_subscriptions WHERE rider_id = ? AND status = "active" AND expires_at > NOW() LIMIT 1');
-        $subCheck->execute([$riderId]);
-        $hasActiveSub = (bool)$subCheck->fetch();
-    } catch (PDOException $e) {
-        $hasActiveSub = false;
+    $subState = getRiderSubscriptionState($pdo, $riderId);
+
+    if ($wantOnline && !$subState['has_active_subscription']) {
+        $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ?')->execute([$riderId]);
+        $msg = $subState['subscription_status'] === 'expired'
+            ? 'Your subscription has expired. Please recharge to go online and receive bookings.'
+            : 'Active subscription required to go online and receive bookings.';
+        sendResponse(false, $msg, [
+            'subscription_required'   => true,
+            'has_active_subscription' => false,
+            'subscription_status'     => $subState['subscription_status'],
+            'last_subscription'       => $subState['last_subscription'],
+        ], 403);
     }
 
     if ($lat !== null && $lng !== null) {
@@ -92,7 +105,9 @@ if ($method === 'POST') {
     sendResponse(true, $wantOnline ? 'Duty turned ON. You are now ONLINE.' : 'Duty turned OFF. You are now OFFLINE.', [
         'is_online'               => $wantOnline,
         'offline_reason'          => (!$wantOnline && $reason !== '') ? $reason : null,
-        'has_active_subscription' => $hasActiveSub,
+        'has_active_subscription' => $subState['has_active_subscription'],
+        'subscription_status'     => $subState['subscription_status'],
+        'active_subscription'     => $subState['active_subscription'],
     ]);
 }
 

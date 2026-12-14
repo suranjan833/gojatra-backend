@@ -15,6 +15,7 @@ database/
 *.sql
 config/database.txt
 config/database.php
+config/cashfree.php
 
 # Archives
 *.zip

@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/rider_helper.php';
+require_once __DIR__ . '/../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../shared/cleanup_incomplete_signups.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
@@ -101,14 +102,18 @@ try {
     foreach ($riders as &$r) {
         $rId = (int)$r['id'];
         $docs = $docsByRider[$rId] ?? [];
-        $r['id']             = $rId;
-        $r['wallet_balance'] = (float)$r['wallet_balance'];
-        $r['is_online']      = (bool)$r['is_online'];
-        $r['is_verified']    = (bool)$r['is_verified'];
-        $r['rating']         = (float)($r['rating'] ?? 5.00);
-        $r['total_rides']    = (int)($r['total_rides'] ?? 0);
-        $r['documents']      = $docs;
-        $r['doc_summary']    = getRiderKycReviewSummary($pdo, $rId);
+        $subState = getRiderSubscriptionState($pdo, $rId);
+        $r['id']                      = $rId;
+        $r['wallet_balance']          = (float)$r['wallet_balance'];
+        $r['is_online']               = $subState['has_active_subscription'] ? (bool)$r['is_online'] : false;
+        $r['is_verified']             = (bool)$r['is_verified'];
+        $r['rating']                  = (float)($r['rating'] ?? 5.00);
+        $r['total_rides']             = (int)($r['total_rides'] ?? 0);
+        $r['documents']               = $docs;
+        $r['doc_summary']             = getRiderKycReviewSummary($pdo, $rId);
+        $r['has_active_subscription'] = $subState['has_active_subscription'];
+        $r['subscription_status']     = $subState['subscription_status'];
+        $r['active_subscription']     = $subState['active_subscription'];
     }
     unset($r);
 

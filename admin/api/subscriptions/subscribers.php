@@ -92,7 +92,8 @@ try {
             'duration_days'     => (int)$row['duration_days'],
             'starts_at'         => $row['starts_at'],
             'expires_at'        => $row['expires_at'],
-            'remaining_seconds' => $remaining,
+            'remaining_seconds' => $row['status'] === 'active' ? $remaining : 0,
+            'remaining_days'    => $row['status'] === 'active' ? (int)ceil($remaining / 86400) : 0,
             'rider' => [
                 'id'             => (int)$row['rider_id'],
                 'name'           => $row['rider_name'],
@@ -115,15 +116,17 @@ try {
         SELECT
             COUNT(*) AS total_subscriptions,
             SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_subscriptions,
+            SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END) AS expired_subscriptions,
             COALESCE(SUM(amount_paid), 0.00) AS total_revenue
         FROM rider_subscriptions
     ")->fetch();
 
     sendResponse(true, 'Subscribers fetched successfully.', [
         'summary' => [
-            'total_subscriptions'  => (int)($statsRow['total_subscriptions'] ?? 0),
-            'active_subscriptions' => (int)($statsRow['active_subscriptions'] ?? 0),
-            'total_revenue'        => (float)($statsRow['total_revenue'] ?? 0),
+            'total_subscriptions'   => (int)($statsRow['total_subscriptions'] ?? 0),
+            'active_subscriptions'  => (int)($statsRow['active_subscriptions'] ?? 0),
+            'expired_subscriptions' => (int)($statsRow['expired_subscriptions'] ?? 0),
+            'total_revenue'         => (float)($statsRow['total_revenue'] ?? 0),
         ],
         'subscribers' => $subscribers,
         'pagination' => [
