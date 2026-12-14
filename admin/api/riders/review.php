@@ -112,7 +112,7 @@ try {
     } elseif ($action === 'block') {
         $pdo->prepare('
             UPDATE rider_profiles
-            SET kyc_status = "blocked", is_verified = 0, is_online = 0,
+            SET kyc_status = "blocked", is_online = 0,
                 block_reason = ?, reviewed_by = ?, reviewed_at = NOW()
             WHERE user_id = ?
         ')->execute([$reason, $adminId, $riderId]);
@@ -121,15 +121,25 @@ try {
 
         $msg = 'Rider blocked successfully.';
     } else {
-        // unblock
-        $newKyc = ((int)$rider['is_verified'] === 1) ? 'approved' : 'pending_approval';
-        $newStatus = ($newKyc === 'approved') ? 'active' : 'pending_approval';
+        // unblock: restore approved/active if previously verified or all required docs are approved
+        $docStmt = $pdo->prepare('
+            SELECT COUNT(DISTINCT doc_type)
+            FROM rider_documents
+            WHERE user_id = ? AND doc_type IN ("dl", "rc", "id_proof", "insurance") AND status = "approved"
+        ');
+        $docStmt->execute([$riderId]);
+        $approvedRequiredCount = (int)$docStmt->fetchColumn();
+
+        $wasVerified = ((int)$rider['is_verified'] === 1) || ($approvedRequiredCount >= 4);
+        $newKyc = $wasVerified ? 'approved' : 'pending_approval';
+        $newStatus = $wasVerified ? 'active' : 'pending_approval';
+        $newVerified = $wasVerified ? 1 : 0;
 
         $pdo->prepare('
             UPDATE rider_profiles
-            SET kyc_status = ?, block_reason = NULL, reviewed_by = ?, reviewed_at = NOW()
+            SET kyc_status = ?, is_verified = ?, block_reason = NULL, reviewed_by = ?, reviewed_at = NOW()
             WHERE user_id = ?
-        ')->execute([$newKyc, $adminId, $riderId]);
+        ')->execute([$newKyc, $newVerified, $adminId, $riderId]);
 
         $pdo->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$newStatus, $riderId]);
 
