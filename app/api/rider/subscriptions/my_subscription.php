@@ -32,6 +32,7 @@ try {
     $history = [];
 
     foreach ($stmt->fetchAll() as $row) {
+        $remSec = $row['status'] === 'active' ? max(0, strtotime($row['expires_at']) - time()) : 0;
         $item = [
             'id'                => (int)$row['id'],
             'subscription_code' => $row['subscription_code'],
@@ -45,7 +46,8 @@ try {
             'duration_days'     => (int)$row['duration_days'],
             'starts_at'         => $row['starts_at'],
             'expires_at'        => $row['expires_at'],
-            'remaining_seconds' => $row['status'] === 'active' ? max(0, strtotime($row['expires_at']) - time()) : 0,
+            'remaining_seconds' => $remSec,
+            'remaining_days'    => $row['status'] === 'active' ? (int)ceil($remSec / 86400) : 0,
             'status'            => $row['status'],
         ];
 

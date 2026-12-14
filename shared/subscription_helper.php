@@ -6,6 +6,17 @@
 function syncExpiredSubscriptions(PDO $pdo): void
 {
     $pdo->exec('UPDATE rider_subscriptions SET status = "expired" WHERE status = "active" AND expires_at <= NOW()');
+    $pdo->exec('
+        UPDATE subscription_plans
+        SET status = "inactive"
+        WHERE status = "active"
+          AND to_date IS NOT NULL
+          AND (
+              (end_time IS NOT NULL AND end_time != "" AND TIMESTAMP(to_date, end_time) <= NOW())
+              OR
+              ((end_time IS NULL OR end_time = "") AND DATE_ADD(TIMESTAMP(to_date, "00:00:00"), INTERVAL 1 DAY) <= NOW())
+          )
+    ');
 }
 
 function normalizeDurationDays(int $value, string $unit): int
@@ -117,6 +128,27 @@ function calculateSubscriptionStart(?string $fromDate = null, ?string $startTime
 
 function formatPlanRow(array $row): array
 {
+    $fromDate  = $row['from_date'] ?? null;
+    $toDate    = $row['to_date'] ?? ($row['calendar_date'] ?? null);
+    $startTime = $row['start_time'] ?? null;
+    $endTime   = $row['end_time'] ?? null;
+
+    $startsAt = null;
+    if ($fromDate !== null && $fromDate !== '') {
+        $normStart = ($startTime !== null && $startTime !== '')
+            ? (strlen($startTime) === 5 ? $startTime . ':00' : $startTime)
+            : '00:00:00';
+        $startsAt = "$fromDate $normStart";
+    }
+
+    $expiresAt = ($toDate !== null && $toDate !== '')
+        ? calculateSubscriptionExpiry((int)$row['duration_value'], $row['duration_unit'], $toDate, $endTime)
+        : null;
+
+    $remainingSeconds = $expiresAt !== null ? max(0, strtotime($expiresAt) - time()) : null;
+    $remainingDays    = $remainingSeconds !== null ? (int)ceil($remainingSeconds / 86400) : null;
+    $isExpired        = $expiresAt !== null ? (strtotime($expiresAt) <= time()) : false;
+
     return [
         'id'                  => (int)$row['id'],
         'plan_code'           => $row['plan_code'],
@@ -127,10 +159,15 @@ function formatPlanRow(array $row): array
         'duration_value'      => (int)$row['duration_value'],
         'duration_unit'       => $row['duration_unit'],
         'duration_days'       => (int)$row['duration_days'],
-        'from_date'           => $row['from_date'] ?? null,
-        'to_date'             => $row['to_date'] ?? ($row['calendar_date'] ?? null),
-        'start_time'          => $row['start_time'] ?? null,
-        'end_time'            => $row['end_time'] ?? null,
+        'from_date'           => $fromDate,
+        'to_date'             => $toDate,
+        'start_time'          => $startTime,
+        'end_time'            => $endTime,
+        'starts_at'           => $startsAt,
+        'expires_at'          => $expiresAt,
+        'remaining_seconds'   => $remainingSeconds,
+        'remaining_days'      => $remainingDays,
+        'is_expired'          => $isExpired,
         'status'              => $row['status'],
         'subscribers_count'   => isset($row['subscribers_count']) ? (int)$row['subscribers_count'] : 0,
         'created_at'          => $row['created_at'],

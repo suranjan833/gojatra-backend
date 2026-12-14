@@ -59,7 +59,9 @@ try {
         $active['id'] = (int)$active['id'];
         $active['plan_id'] = (int)$active['plan_id'];
         $active['amount_paid'] = (float)$active['amount_paid'];
-        $active['remaining_seconds'] = max(0, strtotime($active['expires_at']) - time());
+        $remSec = max(0, strtotime($active['expires_at']) - time());
+        $active['remaining_seconds'] = $remSec;
+        $active['remaining_days']    = (int)ceil($remSec / 86400);
     }
 
     sendResponse(true, 'Subscription plans fetched successfully.', [
