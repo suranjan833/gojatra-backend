@@ -9,7 +9,7 @@ return [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'getAdminSubscriptions',
             'summary' => 'Fetch Subscriptions (Admin)',
-            'description' => 'Returns summary counts (`active_plans`, `total_plans`, `vehicle_types_count`) and subscription plans. Supports `?search=`, `?vehicle_type=`, `?status=active|inactive`, `?id=`.',
+            'description' => 'Returns summary counts (`active_plans`, `total_plans`, `vehicle_types_count`) and subscription plans including `from_date`, `to_date`, `start_time`, and `end_time`. Supports `?search=`, `?vehicle_type=`, `?status=active|inactive`, `?id=`, `?from_date=`, `?to_date=`, `?start_time=`, `?end_time=`.',
             'security' => [['BearerAuth' => []]],
             'responses' => [
                 '200' => $jsonRes('Plans fetched', [
@@ -17,7 +17,7 @@ return [
                     'message' => 'Subscription plans fetched successfully.',
                     'data' => [
                         'summary' => ['active_plans' => 4, 'total_plans' => 6, 'vehicle_types_count' => 5],
-                        'plans' => [['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'vehicle_name' => 'Go Bike', 'amount' => 499, 'duration_value' => 30, 'duration_unit' => 'days', 'status' => 'active', 'subscribers_count' => 12]],
+                        'plans' => [['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'vehicle_name' => 'Go Bike', 'amount' => 499, 'duration_value' => 30, 'duration_unit' => 'days', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31', 'start_time' => '09:00:00', 'end_time' => '23:30:00', 'status' => 'active', 'subscribers_count' => 12]],
                     ],
                 ]),
                 '401' => $err401,

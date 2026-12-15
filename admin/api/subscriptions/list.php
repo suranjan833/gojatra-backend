@@ -2,7 +2,7 @@
 /**
  * Admin Fetch Subscriptions API
  * Endpoint: GET /admin/api/subscriptions/list
- * Optional query params: ?id=1, ?search=, ?vehicle_type=bike, ?status=active|inactive
+ * Optional query params: ?id=1, ?search=, ?vehicle_type=bike, ?status=active|inactive, ?from_date=YYYY-MM-DD, ?to_date=YYYY-MM-DD, ?start_time=HH:MM, ?end_time=HH:MM
  */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
@@ -31,6 +31,24 @@ try {
     if (!empty($_GET['status']) && in_array($_GET['status'], ['active', 'inactive'], true)) {
         $where[]  = 'sp.status = ?';
         $params[] = $_GET['status'];
+    }
+    if (!empty($_GET['from_date'])) {
+        $where[]  = 'sp.from_date >= ?';
+        $params[] = trim($_GET['from_date']);
+    }
+    if (!empty($_GET['to_date'])) {
+        $where[]  = 'sp.to_date <= ?';
+        $params[] = trim($_GET['to_date']);
+    }
+    if (!empty($_GET['start_time'])) {
+        $st       = trim($_GET['start_time']);
+        $where[]  = 'sp.start_time = ?';
+        $params[] = strlen($st) === 5 ? $st . ':00' : $st;
+    }
+    if (!empty($_GET['end_time'])) {
+        $et       = trim($_GET['end_time']);
+        $where[]  = 'sp.end_time = ?';
+        $params[] = strlen($et) === 5 ? $et . ':00' : $et;
     }
     if (!empty($_GET['search'])) {
         $search   = '%' . trim($_GET['search']) . '%';
