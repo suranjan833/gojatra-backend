@@ -47,6 +47,8 @@ function calculateOfferDiscount(array $offer, float $amount): array
         'reason'          => null,
         'discount_amount' => $discount,
         'final_amount'    => $finalAmount,
+        'bonus_days'      => (int)($offer['bonus_days'] ?? 0),
+        'bonus_amount'    => (float)($offer['bonus_amount'] ?? 0),
     ];
 }
 
@@ -126,6 +128,8 @@ function formatOfferRow(array $row, ?float $price = null, ?array $eligibility = 
         'discount_type'        => $row['discount_type'],
         'discount_value'       => (float)$row['discount_value'],
         'max_discount'         => $row['max_discount'] !== null ? (float)$row['max_discount'] : null,
+        'bonus_days'           => (int)($row['bonus_days'] ?? 0),
+        'bonus_amount'         => (float)($row['bonus_amount'] ?? 0),
         'min_amount'           => (float)$row['min_amount'],
         'max_amount'           => $row['max_amount'] !== null ? (float)$row['max_amount'] : null,
         'usage_limit_per_user' => (int)$row['usage_limit_per_user'],
@@ -283,6 +287,8 @@ function handleOfferApply(PDO $pdo, string $role): void
             'original_amount' => round($price, 2),
             'discount_amount' => $check['discount_amount'],
             'final_amount'    => $check['final_amount'],
+            'bonus_days'      => $check['bonus_days'] ?? 0,
+            'bonus_amount'    => $check['bonus_amount'] ?? 0.0,
             'preview_only'    => $previewOnly,
         ]);
     } catch (PDOException $e) {

@@ -23,8 +23,10 @@ $tag         = strtoupper(trim((string)($input['tag'] ?? '')));
 $targetRole  = strtolower(trim((string)($input['target_role'] ?? 'user')));
 $vehicleType = trim((string)($input['vehicle_type'] ?? ''));
 $discType    = strtolower(trim((string)($input['discount_type'] ?? 'flat')));
-$discValue   = $input['discount_value'] ?? null;
+$discValue   = $input['discount_value'] ?? 0;
 $maxDiscount = $input['max_discount'] ?? null;
+$bonusDays   = isset($input['bonus_days']) ? max(0, (int)$input['bonus_days']) : 0;
+$bonusAmount = isset($input['bonus_amount']) && is_numeric($input['bonus_amount']) ? max(0.0, (float)$input['bonus_amount']) : 0.0;
 $minAmount   = $input['min_amount'] ?? 0;
 $maxAmount   = $input['max_amount'] ?? null;
 $perUserLim  = isset($input['usage_limit_per_user']) ? (int)$input['usage_limit_per_user'] : 1;
@@ -46,8 +48,8 @@ if (!in_array($targetRole, ['user', 'rider', 'all'], true)) {
 if (!in_array($discType, ['flat', 'percentage'], true)) {
     $errors['discount_type'][] = 'discount_type must be flat or percentage.';
 }
-if (!is_numeric($discValue) || (float)$discValue <= 0) {
-    $errors['discount_value'][] = 'Valid positive discount_value is required.';
+if (!is_numeric($discValue) || (float)$discValue < 0 || ((float)$discValue == 0 && $bonusDays === 0 && $bonusAmount == 0)) {
+    $errors['discount_value'][] = 'Provide a positive discount_value, bonus_days, or bonus_amount.';
 }
 if ($discType === 'percentage' && is_numeric($discValue) && (float)$discValue > 100) {
     $errors['discount_value'][] = 'Percentage discount_value cannot exceed 100.';
@@ -75,8 +77,8 @@ try {
     $stmt = $pdo->prepare('
         INSERT INTO offers_promos
         (code, title, subtitle, description, tag, target_role, vehicle_type, discount_type, discount_value,
-         max_discount, min_amount, max_amount, usage_limit_per_user, total_usage_limit, starts_at, expires_at, status, created_by)
-        VALUES (?, ?, NULLIF(?, ""), NULLIF(?, ""), NULLIF(?, ""), ?, NULLIF(?, ""), ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), NULLIF(?, ""), ?, ?)
+         max_discount, bonus_days, bonus_amount, min_amount, max_amount, usage_limit_per_user, total_usage_limit, starts_at, expires_at, status, created_by)
+        VALUES (?, ?, NULLIF(?, ""), NULLIF(?, ""), NULLIF(?, ""), ?, NULLIF(?, ""), ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), NULLIF(?, ""), ?, ?)
     ');
     $stmt->execute([
         $code,
@@ -89,6 +91,8 @@ try {
         $discType,
         (float)$discValue,
         ($maxDiscount !== null && $maxDiscount !== '') ? (float)$maxDiscount : null,
+        $bonusDays,
+        $bonusAmount,
         (float)$minAmount,
         ($maxAmount !== null && $maxAmount !== '') ? (float)$maxAmount : null,
         max(0, $perUserLim),

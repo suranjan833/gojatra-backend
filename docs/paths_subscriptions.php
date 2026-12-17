@@ -106,12 +106,12 @@ return [
             'tags' => ['Rider App - Subscriptions'],
             'operationId' => 'subscribeRiderPlan',
             'summary' => 'Take / Purchase Subscription (Rider)',
-            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `from_date`, `to_date`, `start_time`, `end_time`, `days`). `to_date` is the end point; if `end_time` is omitted, it expires at 12:00 AM midnight after `to_date` ends.',
+            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `promo_code`, `from_date`, `to_date`, `start_time`, `end_time`, `days`). Passing `promo_code` applies price discount, `bonus_days`, or `bonus_amount` (wallet bonus).',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
+                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'promo_code' => ['type' => 'string'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
                 ['plan_id'],
-                ['plan_id' => 1, 'payment_mode' => 'upi', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31']
+                ['plan_id' => 1, 'payment_mode' => 'upi', 'promo_code' => 'RIDEREXTRA5', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31']
             ),
             'responses' => [
                 '201' => $jsonRes('Subscription activated', ['success' => true, 'message' => 'Subscription activated successfully.', 'data' => ['subscription_code' => 'RSUB-1234ABCD', 'expires_at' => '2027-01-01 00:00:00', 'status' => 'active']]),

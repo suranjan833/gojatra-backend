@@ -42,6 +42,8 @@ return [
                     'discount_type' => ['type' => 'string'],
                     'discount_value' => ['type' => 'number'],
                     'max_discount' => ['type' => 'number'],
+                    'bonus_days' => ['type' => 'integer'],
+                    'bonus_amount' => ['type' => 'number'],
                     'min_amount' => ['type' => 'number'],
                     'max_amount' => ['type' => 'number'],
                     'usage_limit_per_user' => ['type' => 'integer'],

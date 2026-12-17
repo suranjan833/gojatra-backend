@@ -78,12 +78,16 @@ try {
         $fields[] = 'discount_value = ?';
         $params[] = (float)$input['discount_value'];
     }
-    foreach (['max_discount', 'min_amount', 'max_amount'] as $numCol) {
+    foreach (['max_discount', 'bonus_amount', 'min_amount', 'max_amount'] as $numCol) {
         if (array_key_exists($numCol, $input)) {
             $val = $input[$numCol];
             $fields[] = "$numCol = ?";
-            $params[] = ($val === null || $val === '') ? ($numCol === 'min_amount' ? 0.0 : null) : (float)$val;
+            $params[] = ($val === null || $val === '') ? (in_array($numCol, ['min_amount', 'bonus_amount'], true) ? 0.0 : null) : (float)$val;
         }
+    }
+    if (isset($input['bonus_days'])) {
+        $fields[] = 'bonus_days = ?';
+        $params[] = max(0, (int)$input['bonus_days']);
     }
     if (isset($input['usage_limit_per_user'])) {
         $fields[] = 'usage_limit_per_user = ?';
