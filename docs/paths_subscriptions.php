@@ -9,7 +9,7 @@ return [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'getAdminSubscriptions',
             'summary' => 'Fetch Subscriptions (Admin)',
-            'description' => 'Returns summary counts (`active_plans`, `total_plans`, `vehicle_types_count`) and subscription plans. Supports `?search=`, `?vehicle_type=`, `?status=active|inactive`, `?id=`.',
+            'description' => 'Returns summary counts (`active_plans`, `total_plans`, `vehicle_types_count`) and subscription plans including `from_date`, `to_date`, `start_time`, and `end_time`. Supports `?search=`, `?vehicle_type=`, `?status=active|inactive`, `?id=`, `?from_date=`, `?to_date=`, `?start_time=`, `?end_time=`.',
             'security' => [['BearerAuth' => []]],
             'responses' => [
                 '200' => $jsonRes('Plans fetched', [
@@ -17,7 +17,7 @@ return [
                     'message' => 'Subscription plans fetched successfully.',
                     'data' => [
                         'summary' => ['active_plans' => 4, 'total_plans' => 6, 'vehicle_types_count' => 5],
-                        'plans' => [['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'vehicle_name' => 'Go Bike', 'amount' => 499, 'duration_value' => 30, 'duration_unit' => 'days', 'status' => 'active', 'subscribers_count' => 12]],
+                        'plans' => [['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'vehicle_name' => 'Go Bike', 'amount' => 499, 'duration_value' => 30, 'duration_unit' => 'days', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31', 'start_time' => '09:00:00', 'end_time' => '23:30:00', 'status' => 'active', 'subscribers_count' => 12]],
                     ],
                 ]),
                 '401' => $err401,
@@ -106,12 +106,12 @@ return [
             'tags' => ['Rider App - Subscriptions'],
             'operationId' => 'subscribeRiderPlan',
             'summary' => 'Take / Purchase Subscription (Rider)',
-            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `from_date`, `to_date`, `start_time`, `end_time`, `days`). `to_date` is the end point; if `end_time` is omitted, it expires at 12:00 AM midnight after `to_date` ends.',
+            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `promo_code`, `from_date`, `to_date`, `start_time`, `end_time`, `days`). Passing `promo_code` applies price discount, `bonus_days`, or `bonus_amount` (wallet bonus).',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
+                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'promo_code' => ['type' => 'string'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
                 ['plan_id'],
-                ['plan_id' => 1, 'payment_mode' => 'upi', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31']
+                ['plan_id' => 1, 'payment_mode' => 'upi', 'promo_code' => 'RIDEREXTRA5', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31']
             ),
             'responses' => [
                 '201' => $jsonRes('Subscription activated', ['success' => true, 'message' => 'Subscription activated successfully.', 'data' => ['subscription_code' => 'RSUB-1234ABCD', 'expires_at' => '2027-01-01 00:00:00', 'status' => 'active']]),
