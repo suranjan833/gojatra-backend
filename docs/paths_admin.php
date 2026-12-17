@@ -266,4 +266,124 @@ return [
             ],
         ],
     ],
+    '/admin/api/onboarding/list' => [
+        'get' => [
+            'tags' => ['Admin App - Onboarding'],
+            'operationId' => 'listAdminOnboardingScreens',
+            'summary' => 'Fetch Onboarding Screens (Admin)',
+            'description' => 'Fetches User App onboarding screens for Admin. Supports optional `?id=1` and `?include_inactive=1`.',
+            'security' => [['BearerAuth' => []]],
+            'responses' => [
+                '200' => $jsonRes('Onboarding screens fetched', [
+                    'success' => true,
+                    'message' => 'Onboarding screens fetched successfully.',
+                    'data' => [
+                        [
+                            'id' => 1,
+                            'title' => 'Move through the city, effortlessly.',
+                            'description' => 'Quick bike rides with verified captains and upfront fares.',
+                            'image' => 'uploads/onboarding/onb_1797519058_a1b2c3d4.png',
+                            'image_url' => 'https://api.gojatra.in/uploads/onboarding/onb_1797519058_a1b2c3d4.png',
+                            'sort_order' => 1,
+                            'is_active' => true,
+                        ],
+                    ],
+                ]),
+                '401' => $err401,
+            ],
+        ],
+    ],
+    '/admin/api/onboarding/add' => [
+        'post' => [
+            'tags' => ['Admin App - Onboarding'],
+            'operationId' => 'addAdminOnboardingScreen',
+            'summary' => 'Create Onboarding Screen (Admin)',
+            'description' => 'Creates a User App onboarding screen with `title`, `description`, and `image` (supports `multipart/form-data` file upload or JSON `image` URL).',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => [
+                'required' => true,
+                'content' => [
+                    'multipart/form-data' => [
+                        'schema' => [
+                            'type' => 'object',
+                            'required' => ['title', 'description', 'image'],
+                            'properties' => [
+                                'title' => ['type' => 'string'],
+                                'description' => ['type' => 'string'],
+                                'image' => ['type' => 'string', 'format' => 'binary'],
+                                'sort_order' => ['type' => 'integer'],
+                                'is_active' => ['type' => 'boolean'],
+                            ],
+                        ],
+                    ],
+                    'application/json' => [
+                        'schema' => [
+                            'type' => 'object',
+                            'required' => ['title', 'description', 'image'],
+                            'properties' => [
+                                'title' => ['type' => 'string'],
+                                'description' => ['type' => 'string'],
+                                'image' => ['type' => 'string'],
+                                'sort_order' => ['type' => 'integer'],
+                                'is_active' => ['type' => 'boolean'],
+                            ],
+                        ],
+                        'example' => [
+                            'title' => 'Move through the city, effortlessly.',
+                            'description' => 'Quick bike rides with verified captains and upfront fares.',
+                            'image' => 'https://api.gojatra.in/uploads/onboarding/slide1.png',
+                            'sort_order' => 1,
+                            'is_active' => true,
+                        ],
+                    ],
+                ],
+            ],
+            'responses' => [
+                '201' => $jsonRes('Onboarding screen created', ['success' => true, 'message' => 'Onboarding screen added successfully.', 'data' => ['id' => 1, 'title' => 'Move through the city, effortlessly.']]),
+                '401' => $err401,
+                '422' => $err422,
+            ],
+        ],
+    ],
+    '/admin/api/onboarding/edit' => [
+        'post' => [
+            'tags' => ['Admin App - Onboarding'],
+            'operationId' => 'editAdminOnboardingScreen',
+            'summary' => 'Edit Onboarding Screen (Admin)',
+            'description' => 'Updates a User App onboarding screen by `id`. Supports `POST` (including `multipart/form-data` for replacing image) or `PUT` (JSON).',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(
+                [
+                    'id' => ['type' => 'integer'],
+                    'title' => ['type' => 'string'],
+                    'description' => ['type' => 'string'],
+                    'image' => ['type' => 'string'],
+                    'sort_order' => ['type' => 'integer'],
+                    'is_active' => ['type' => 'boolean'],
+                ],
+                ['id'],
+                ['id' => 1, 'title' => 'Move through the city, effortlessly.', 'description' => 'Quick bike rides with verified captains and upfront fares.', 'sort_order' => 1, 'is_active' => true]
+            ),
+            'responses' => [
+                '200' => $jsonRes('Onboarding screen updated', ['success' => true, 'message' => 'Onboarding screen updated successfully.', 'data' => ['id' => 1]]),
+                '401' => $err401,
+                '404' => $jsonRes('Not found', ['success' => false, 'message' => 'Onboarding screen not found.', 'data' => null]),
+            ],
+        ],
+    ],
+    '/admin/api/onboarding/delete' => [
+        'delete' => [
+            'tags' => ['Admin App - Onboarding'],
+            'operationId' => 'deleteAdminOnboardingScreen',
+            'summary' => 'Delete Onboarding Screen (Admin)',
+            'description' => 'Deletes a User App onboarding screen by `id` (JSON body or `?id=`) and removes its uploaded image file if stored locally. Supports `DELETE` or `POST`.',
+            'security' => [['BearerAuth' => []]],
+            'requestBody' => $jsonBody(['id' => ['type' => 'integer']], ['id'], ['id' => 1]),
+            'responses' => [
+                '200' => $jsonRes('Onboarding screen deleted', ['success' => true, 'message' => 'Onboarding screen deleted successfully.', 'data' => ['id' => 1]]),
+                '401' => $err401,
+                '404' => $jsonRes('Not found', ['success' => false, 'message' => 'Onboarding screen not found.', 'data' => null]),
+            ],
+        ],
+    ],
 ];

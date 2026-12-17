@@ -4,6 +4,31 @@
  */
 
 return [
+    '/app/api/user/onboarding/list' => [
+        'get' => [
+            'tags' => ['User App - Onboarding'],
+            'operationId' => 'getUserOnboardingScreens',
+            'summary' => 'Fetch Onboarding Screens (User App)',
+            'description' => 'Fetches active onboarding slides (`image`, `image_url`, `title`, `description`, `sort_order`) for the User App (public, no token required).',
+            'responses' => [
+                '200' => $jsonRes('Onboarding screens fetched', [
+                    'success' => true,
+                    'message' => 'Onboarding screens fetched successfully.',
+                    'data' => [
+                        [
+                            'id' => 1,
+                            'title' => 'Move through the city, effortlessly.',
+                            'description' => 'Quick bike rides with verified captains and upfront fares.',
+                            'image' => 'uploads/onboarding/onb_1797519058_a1b2c3d4.png',
+                            'image_url' => 'https://api.gojatra.in/uploads/onboarding/onb_1797519058_a1b2c3d4.png',
+                            'sort_order' => 1,
+                            'is_active' => true,
+                        ],
+                    ],
+                ]),
+            ],
+        ],
+    ],
     '/app/api/user/auth/check_user' => [
         'post' => [
             'tags' => ['User App - Onboarding'],

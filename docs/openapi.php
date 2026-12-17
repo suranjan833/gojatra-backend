@@ -127,6 +127,7 @@ $spec = [
         ['name' => 'Rider App - Dashboard', 'description' => 'Real-time rider stats, KYC status, and online/offline toggle'],
         ['name' => 'Rider App - Subscriptions', 'description' => 'Browse, purchase, and check active rider subscriptions'],
         ['name' => 'Admin App - Auth', 'description' => 'Administrator login and profile management'],
+        ['name' => 'Admin App - Onboarding', 'description' => 'Create, edit, delete, and list User App onboarding screens'],
         ['name' => 'Admin App - Terms', 'description' => 'Add and fetch Terms & Conditions from the admin panel'],
         ['name' => 'Admin App - Users', 'description' => 'Fetch all customer users with wallet, ride counts, and saved addresses'],
         ['name' => 'Admin App - Riders', 'description' => 'Fetch riders with documents and approve, reject with reason, or block'],
