@@ -1,5 +1,10 @@
 <?php
-
+/**
+ * Admin Create Subscription Plan API (Days-based: 1 day = 24 hours)
+ * Endpoint: POST /admin/api/subscriptions/add
+ * Required: vehicle_type, amount, days (positive integer; backend calculates 24h per day)
+ * Optional: status (active|inactive)
+ */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/subscription_helper.php';
@@ -11,18 +16,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $authAdmin = authenticate($pdo, 'admin');
 $adminId   = (int)$authAdmin['user_id'];
 
-$input = getJsonInput();
-$vehicleType   = normalizeVehicleType((string)($input['vehicle_type'] ?? ''));
-$amount        = $input['amount'] ?? null;
-$durationValue     = (int)($input['duration_value'] ?? $input['days'] ?? $input['duration_days'] ?? 0);
-$durationUnit      = strtolower(trim((string)($input['duration_unit'] ?? 'days')));
-$fromDate          = trim((string)($input['from_date'] ?? $input['start_date'] ?? ''));
-$toDate            = trim((string)($input['to_date'] ?? $input['end_date'] ?? $input['calendar_date'] ?? ''));
-$startTime         = trim((string)($input['start_time'] ?? ''));
-$endTime           = trim((string)($input['end_time'] ?? $input['time'] ?? ''));
-$status            = strtolower(trim((string)($input['status'] ?? 'active')));
+$input       = getJsonInput();
+$vehicleType = normalizeVehicleType((string)($input['vehicle_type'] ?? ''));
+$amount      = $input['amount'] ?? null;
+$days        = (int)($input['days'] ?? $input['duration_days'] ?? $input['duration_value'] ?? 0);
+$status      = strtolower(trim((string)($input['status'] ?? 'active')));
 
-$errors = validateDateRangeAndTime($fromDate ?: null, $toDate ?: null, $startTime ?: null, $endTime ?: null);
+$errors = [];
 
 if ($vehicleType === '') {
     $errors['vehicle_type'][] = 'vehicle_type is required (e.g., bike, auto, sedan, ac_sedan, prime).';
@@ -30,14 +30,8 @@ if ($vehicleType === '') {
 if (!is_numeric($amount) || (float)$amount <= 0) {
     $errors['amount'][] = 'Valid positive subscription amount is required.';
 }
-if ($fromDate === '') {
-    $errors['from_date'][] = 'from_date (YYYY-MM-DD) is required.';
-}
-if ($toDate === '') {
-    $errors['to_date'][] = 'to_date (YYYY-MM-DD) is required.';
-}
-if (!in_array($durationUnit, ['days', 'hours', 'months'], true)) {
-    $errors['duration_unit'][] = 'duration_unit must be days, hours, or months.';
+if ($days <= 0) {
+    $errors['days'][] = 'Positive days (e.g., 1 for 24 hours, 7 for 7 days) is required.';
 }
 if (!in_array($status, ['active', 'inactive'], true)) {
     $errors['status'][] = 'status must be active or inactive.';
@@ -47,28 +41,19 @@ if (!empty($errors)) {
 }
 
 try {
-    $finalDurationValue = $durationValue > 0
-        ? $durationValue
-        : max(1, (int)round((strtotime($toDate) - strtotime($fromDate)) / 86400) + 1);
-    $durationDays = normalizeDurationDays($finalDurationValue, $durationUnit);
     $planCode = 'SUB-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
     $stmt = $pdo->prepare('
         INSERT INTO subscription_plans
-        (plan_code, vehicle_category_id, vehicle_type, amount, duration_value, duration_unit, duration_days, from_date, to_date, start_time, end_time, status, created_by)
-        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), NULLIF(?, ""), ?, ?)
+        (plan_code, vehicle_type, amount, duration_value, duration_unit, duration_days, status, created_by)
+        VALUES (?, ?, ?, ?, "days", ?, ?, ?)
     ');
     $stmt->execute([
         $planCode,
         $vehicleType,
         (float)$amount,
-        $finalDurationValue,
-        $durationUnit,
-        $durationDays,
-        $fromDate,
-        $toDate,
-        $startTime,
-        $endTime,
+        $days,
+        $days,
         $status,
         $adminId,
     ]);

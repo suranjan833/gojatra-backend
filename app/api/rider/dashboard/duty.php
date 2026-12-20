@@ -30,7 +30,9 @@ if ($method === 'GET') {
         sendResponse(false, 'Rider not found.', null, 404);
     }
 
-    $isOnline = $subState['has_active_subscription'] ? (bool)$rider['is_online'] : false;
+    $isOnline = ($subState['has_active_subscription'] || $subState['has_ongoing_ride'])
+        ? (bool)$rider['is_online']
+        : false;
 
     sendResponse(true, 'Duty status fetched.', [
         'is_online'               => $isOnline,
@@ -42,6 +44,14 @@ if ($method === 'GET') {
         'has_active_subscription' => $subState['has_active_subscription'],
         'subscription_status'     => $subState['subscription_status'],
         'active_subscription'     => $subState['active_subscription'],
+        'queued_subscriptions'    => $subState['queued_subscriptions'],
+        'queued_count'            => $subState['queued_count'],
+        'overall_expires_at'      => $subState['overall_expires_at'],
+        'total_remaining_seconds' => $subState['total_remaining_seconds'],
+        'total_remaining_days'    => $subState['total_remaining_days'],
+        'expiring_soon'           => $subState['expiring_soon'],
+        'has_ongoing_ride'        => $subState['has_ongoing_ride'],
+        'can_accept_new_rides'    => $subState['can_accept_new_rides'],
         'last_subscription'       => $subState['last_subscription'],
     ]);
 }
@@ -108,6 +118,14 @@ if ($method === 'POST') {
         'has_active_subscription' => $subState['has_active_subscription'],
         'subscription_status'     => $subState['subscription_status'],
         'active_subscription'     => $subState['active_subscription'],
+        'queued_subscriptions'    => $subState['queued_subscriptions'],
+        'queued_count'            => $subState['queued_count'],
+        'overall_expires_at'      => $subState['overall_expires_at'],
+        'total_remaining_seconds' => $subState['total_remaining_seconds'],
+        'total_remaining_days'    => $subState['total_remaining_days'],
+        'expiring_soon'           => $subState['expiring_soon'],
+        'has_ongoing_ride'        => $subState['has_ongoing_ride'],
+        'can_accept_new_rides'    => $subState['can_accept_new_rides'],
     ]);
 }
 

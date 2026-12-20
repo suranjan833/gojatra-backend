@@ -1,22 +1,13 @@
 <?php
 /**
- * Shared Helper for Subscriptions & Midnight Expiry Calculation
+ * Shared Helper for Duration-Based Subscriptions, Queued Renewals & Expiry Sync
  */
+
+const SUBSCRIPTION_EXPIRY_WARNING_SECONDS = 7200; // 2 hours
 
 function syncExpiredSubscriptions(PDO $pdo): void
 {
     $pdo->exec('UPDATE rider_subscriptions SET status = "expired" WHERE status = "active" AND expires_at <= NOW()');
-    $pdo->exec('
-        UPDATE subscription_plans
-        SET status = "inactive"
-        WHERE status = "active"
-          AND to_date IS NOT NULL
-          AND (
-              (end_time IS NOT NULL AND end_time != "" AND TIMESTAMP(to_date, end_time) <= NOW())
-              OR
-              ((end_time IS NULL OR end_time = "") AND DATE_ADD(TIMESTAMP(to_date, "00:00:00"), INTERVAL 1 DAY) <= NOW())
-          )
-    ');
 }
 
 function normalizeVehicleType(string $type): string
@@ -33,11 +24,85 @@ function normalizeDurationDays(int $value, string $unit): int
     };
 }
 
+function calculateDurationSeconds(int $value, string $unit): int
+{
+    $safeValue = max(1, $value);
+    return match ($unit) {
+        'hours'  => $safeValue * 3600,
+        'months' => $safeValue * 30 * 86400,
+        default  => $safeValue * 86400,
+    };
+}
+
+function riderHasActiveRide(PDO $pdo, int $riderId): bool
+{
+    try {
+        $stmt = $pdo->prepare('
+            SELECT id FROM rides
+            WHERE rider_id = ? AND status IN ("accepted", "arrived", "in_progress")
+            LIMIT 1
+        ');
+        $stmt->execute([$riderId]);
+        return (bool)$stmt->fetch();
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /**
- * Calculate expiry datetime:
- * - If calendar_date is given WITHOUT end_time -> expires at 12:00 AM midnight when date changes (next day 00:00:00)
- * - If calendar_date is given WITH end_time    -> expires at calendar_date + end_time
- * - If only duration days/hours is given       -> expires at midnight after duration_days (or +hours if unit=hours)
+ * Compute start & expiry timestamps for a rider purchase/renewal.
+ * - Starts immediately at NOW() if no active pass exists.
+ * - If an active or queued pass exists (expires_at > NOW()), chains onto its expires_at (add-on queue).
+ * - Duration in hours/days/months adds exact seconds from starts_at so a 24h/1d recharge ends at the same time of day.
+ */
+function computeRiderSubscriptionWindow(
+    PDO $pdo,
+    int $riderId,
+    int $durationValue,
+    string $durationUnit = 'hours',
+    ?string $overrideToDate = null,
+    ?string $overrideEndTime = null
+): array {
+    syncExpiredSubscriptions($pdo);
+
+    $latestStmt = $pdo->prepare('
+        SELECT expires_at
+        FROM rider_subscriptions
+        WHERE rider_id = ? AND status = "active" AND expires_at > NOW()
+        ORDER BY expires_at DESC
+        LIMIT 1
+    ');
+    $latestStmt->execute([$riderId]);
+    $latestRow = $latestStmt->fetch();
+
+    $nowTs    = time();
+    $isQueued = false;
+
+    if ($latestRow && strtotime((string)$latestRow['expires_at']) > $nowTs) {
+        $startTs  = strtotime((string)$latestRow['expires_at']);
+        $isQueued = true;
+    } else {
+        $startTs = $nowTs;
+    }
+
+    $startsAt = date('Y-m-d H:i:s', $startTs);
+
+    if ($overrideToDate !== null && $overrideToDate !== '') {
+        $expiresAt = calculateSubscriptionExpiry($durationValue, $durationUnit, $overrideToDate, $overrideEndTime);
+    } else {
+        $durationSeconds = calculateDurationSeconds($durationValue, $durationUnit);
+        $expiresAt = date('Y-m-d H:i:s', $startTs + $durationSeconds);
+    }
+
+    return [
+        'starts_at'  => $startsAt,
+        'expires_at' => $expiresAt,
+        'is_queued'  => $isQueued,
+    ];
+}
+
+/**
+ * Calculate expiry datetime (kept for optional date-range overrides).
  */
 function calculateSubscriptionExpiry(
     int $durationValue,
@@ -50,30 +115,11 @@ function calculateSubscriptionExpiry(
             $normalizedTime = strlen($endTime) === 5 ? $endTime . ':00' : $endTime;
             return date('Y-m-d H:i:s', strtotime("$calendarDate $normalizedTime"));
         }
-        // Date changes & hits 12:00 AM midnight after calendar_date
         return date('Y-m-d 00:00:00', strtotime($calendarDate . ' +1 day'));
     }
 
-    if ($durationUnit === 'hours') {
-        $baseTs = strtotime("+$durationValue hours");
-        if ($endTime !== null && $endTime !== '') {
-            $targetDate = date('Y-m-d', $baseTs);
-            $normalizedTime = strlen($endTime) === 5 ? $endTime . ':00' : $endTime;
-            return date('Y-m-d H:i:s', strtotime("$targetDate $normalizedTime"));
-        }
-        return date('Y-m-d H:i:s', $baseTs);
-    }
-
-    $days = normalizeDurationDays($durationValue, $durationUnit);
-    $targetDate = date('Y-m-d', strtotime("+$days days"));
-
-    if ($endTime !== null && $endTime !== '') {
-        $normalizedTime = strlen($endTime) === 5 ? $endTime . ':00' : $endTime;
-        return date('Y-m-d H:i:s', strtotime("$targetDate $normalizedTime"));
-    }
-
-    // Default: ends at midnight 12:00 AM after target day ends
-    return date('Y-m-d 00:00:00', strtotime($targetDate . ' +1 day'));
+    $durationSeconds = calculateDurationSeconds($durationValue, $durationUnit);
+    return date('Y-m-d H:i:s', time() + $durationSeconds);
 }
 
 function validateDateRangeAndTime(
@@ -133,60 +179,78 @@ function calculateSubscriptionStart(?string $fromDate = null, ?string $startTime
 
 function formatPlanRow(array $row): array
 {
-    $fromDate  = $row['from_date'] ?? null;
-    $toDate    = $row['to_date'] ?? ($row['calendar_date'] ?? null);
-    $startTime = $row['start_time'] ?? null;
-    $endTime   = $row['end_time'] ?? null;
-
-    $startsAt = null;
-    if ($fromDate !== null && $fromDate !== '') {
-        $normStart = ($startTime !== null && $startTime !== '')
-            ? (strlen($startTime) === 5 ? $startTime . ':00' : $startTime)
-            : '00:00:00';
-        $startsAt = "$fromDate $normStart";
-    }
-
-    $expiresAt = ($toDate !== null && $toDate !== '')
-        ? calculateSubscriptionExpiry((int)$row['duration_value'], $row['duration_unit'], $toDate, $endTime)
-        : null;
-
-    $remainingSeconds = $expiresAt !== null ? max(0, strtotime($expiresAt) - time()) : null;
-    $remainingDays    = $remainingSeconds !== null ? (int)ceil($remainingSeconds / 86400) : null;
-    $isExpired        = $expiresAt !== null ? (strtotime($expiresAt) <= time()) : false;
+    $durationValue   = (int)$row['duration_value'];
+    $durationUnit    = (string)$row['duration_unit'];
+    $durationSeconds = calculateDurationSeconds($durationValue, $durationUnit);
+    $durationHours   = (int)round($durationSeconds / 3600);
 
     return [
         'id'                => (int)$row['id'],
         'plan_code'         => $row['plan_code'],
         'vehicle_type'      => $row['vehicle_type'],
-        'vehicle_name'      => $row['vehicle_name'] ?? ucwords(str_replace('_', ' ', $row['vehicle_type'])),
+        'vehicle_name'      => $row['vehicle_name'] ?? ucwords(str_replace('_', ' ', (string)$row['vehicle_type'])),
         'amount'            => (float)$row['amount'],
-        'duration_value'      => (int)$row['duration_value'],
-        'duration_unit'       => $row['duration_unit'],
-        'duration_days'       => (int)$row['duration_days'],
-        'from_date'           => $fromDate,
-        'to_date'             => $toDate,
-        'start_time'          => $startTime,
-        'end_time'            => $endTime,
-        'starts_at'           => $startsAt,
-        'expires_at'          => $expiresAt,
-        'remaining_seconds'   => $remainingSeconds,
-        'remaining_days'      => $remainingDays,
-        'is_expired'          => $isExpired,
-        'status'              => $row['status'],
-        'subscribers_count'   => isset($row['subscribers_count']) ? (int)$row['subscribers_count'] : 0,
-        'created_at'          => $row['created_at'],
-        'updated_at'          => $row['updated_at'],
+        'duration_value'    => $durationValue,
+        'duration_unit'     => $durationUnit,
+        'duration_hours'    => $durationHours,
+        'duration_days'     => (int)$row['duration_days'],
+        'days'              => (int)$row['duration_days'],
+        'status'            => $row['status'],
+        'subscribers_count' => isset($row['subscribers_count']) ? (int)$row['subscribers_count'] : 0,
+        'created_at'        => $row['created_at'],
+        'updated_at'        => $row['updated_at'],
+    ];
+}
+
+function formatRiderSubscriptionItem(array $row): array
+{
+    $nowTs     = time();
+    $startsTs  = strtotime((string)$row['starts_at']);
+    $expiresTs = strtotime((string)$row['expires_at']);
+    $rawStatus = (string)$row['status'];
+
+    $isQueued = $rawStatus === 'active' && $startsTs > $nowTs && $expiresTs > $nowTs;
+    $displayStatus = $isQueued ? 'queued' : $rawStatus;
+
+    if ($rawStatus === 'active' && $expiresTs > $nowTs) {
+        $remSec = $isQueued ? max(0, $expiresTs - $startsTs) : max(0, $expiresTs - $nowTs);
+    } else {
+        $remSec = 0;
+    }
+
+    return [
+        'id'                => (int)$row['id'],
+        'subscription_code' => $row['subscription_code'],
+        'plan_id'           => (int)$row['plan_id'],
+        'plan_code'         => $row['plan_code'],
+        'vehicle_type'      => $row['vehicle_type'],
+        'vehicle_name'      => $row['vehicle_name'] ?? ucwords(str_replace('_', ' ', (string)$row['vehicle_type'])),
+        'amount_paid'       => (float)$row['amount_paid'],
+        'payment_mode'      => $row['payment_mode'],
+        'txn_reference'     => $row['txn_reference'],
+        'duration_days'     => (int)$row['duration_days'],
+        'starts_at'         => $row['starts_at'],
+        'expires_at'        => $row['expires_at'],
+        'remaining_seconds' => $remSec,
+        'remaining_days'    => $remSec > 0 ? (int)ceil($remSec / 86400) : 0,
+        'is_queued'         => $isQueued,
+        'status'            => $displayStatus,
     ];
 }
 
 function getRiderSubscriptionState(PDO $pdo, int $riderId): array
 {
     $active = null;
+    $queued = [];
     $lastSub = null;
     $subStatus = 'none';
+    $overallExpiresAt = null;
+    $totalRemainingSeconds = 0;
+    $hasOngoingRide = false;
 
     try {
         syncExpiredSubscriptions($pdo);
+        $hasOngoingRide = riderHasActiveRide($pdo, $riderId);
 
         $activeStmt = $pdo->prepare('
             SELECT rs.*, sp.plan_code, vc.name AS vehicle_name
@@ -194,35 +258,35 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId): array
             LEFT JOIN subscription_plans sp ON rs.plan_id = sp.id
             LEFT JOIN vehicle_categories vc ON rs.vehicle_type = vc.slug
             WHERE rs.rider_id = ? AND rs.status = "active" AND rs.expires_at > NOW()
-            ORDER BY rs.id DESC LIMIT 1
+            ORDER BY rs.starts_at ASC, rs.id ASC
         ');
         $activeStmt->execute([$riderId]);
-        $row = $activeStmt->fetch();
+        $rows = $activeStmt->fetchAll();
 
-        if ($row) {
-            $remSec = max(0, strtotime($row['expires_at']) - time());
-            $active = [
-                'id'                => (int)$row['id'],
-                'subscription_code' => $row['subscription_code'],
-                'plan_id'           => (int)$row['plan_id'],
-                'plan_code'         => $row['plan_code'],
-                'vehicle_type'      => $row['vehicle_type'],
-                'vehicle_name'      => $row['vehicle_name'] ?? ucfirst((string)$row['vehicle_type']),
-                'amount_paid'       => (float)$row['amount_paid'],
-                'payment_mode'      => $row['payment_mode'],
-                'txn_reference'     => $row['txn_reference'],
-                'duration_days'     => (int)$row['duration_days'],
-                'starts_at'         => $row['starts_at'],
-                'expires_at'        => $row['expires_at'],
-                'remaining_seconds' => $remSec,
-                'remaining_days'    => (int)ceil($remSec / 86400),
-                'status'            => $row['status'],
-            ];
+        if (!empty($rows)) {
+            foreach ($rows as $row) {
+                $item = formatRiderSubscriptionItem($row);
+                if ($active === null && !$item['is_queued']) {
+                    $active = $item;
+                } else {
+                    $queued[] = $item;
+                }
+            }
+
+            if ($active === null && !empty($queued)) {
+                $active = array_shift($queued);
+            }
+
+            $lastRow = end($rows);
+            $overallExpiresAt = (string)$lastRow['expires_at'];
+            $totalRemainingSeconds = max(0, strtotime($overallExpiresAt) - time());
             $subStatus = 'active';
         } else {
-            // Ensure expired/unsubscribed riders cannot stay online
-            $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ? AND is_online = 1')
-                ->execute([$riderId]);
+            // Do not disturb an active trip; only set offline once no ride is in progress
+            if (!$hasOngoingRide) {
+                $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ? AND is_online = 1')
+                    ->execute([$riderId]);
+            }
 
             $lastStmt = $pdo->prepare('
                 SELECT rs.id, rs.subscription_code, rs.plan_id, sp.plan_code, rs.vehicle_type,
@@ -253,10 +317,26 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId): array
         // Keep safe defaults if subscription tables are unavailable
     }
 
+    $hasActive = $active !== null;
+    $queuedCount = count($queued);
+    $expiringSoon = $hasActive
+        && $queuedCount === 0
+        && $totalRemainingSeconds > 0
+        && $totalRemainingSeconds <= SUBSCRIPTION_EXPIRY_WARNING_SECONDS;
+
     return [
-        'has_active_subscription' => $active !== null,
+        'has_active_subscription' => $hasActive,
         'subscription_status'     => $subStatus,
         'active_subscription'     => $active,
+        'queued_subscriptions'    => $queued,
+        'queued_count'            => $queuedCount,
+        'overall_expires_at'      => $overallExpiresAt,
+        'total_remaining_seconds' => $totalRemainingSeconds,
+        'total_remaining_days'    => $totalRemainingSeconds > 0 ? (int)ceil($totalRemainingSeconds / 86400) : 0,
+        'expiring_soon'           => $expiringSoon,
+        'expiry_warning_seconds'  => SUBSCRIPTION_EXPIRY_WARNING_SECONDS,
+        'has_ongoing_ride'        => $hasOngoingRide,
+        'can_accept_new_rides'    => $hasActive,
         'last_subscription'       => $lastSub,
     ];
 }
@@ -277,9 +357,6 @@ function activateRiderSubscription(
     $planCode = (string)($plan['plan_code'] ?? '');
     $vehicleType = (string)$plan['vehicle_type'];
 
-    $pdo->prepare('UPDATE rider_subscriptions SET status = "expired" WHERE rider_id = ? AND status = "active"')
-        ->execute([$riderId]);
-
     $subCode = 'RSUB-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
     $finalTxnRef = ($txnRef !== null && $txnRef !== '')
         ? $txnRef
@@ -299,21 +376,19 @@ function activateRiderSubscription(
         VALUES (?, ?, ?, "debit", "subscription", ?, "success", ?)
     ')->execute([$finalTxnRef, $riderId, $amount, $paymentMode, $txnNote]);
 
-    $remSec = max(0, strtotime($expiresAt) - time());
-    return [
+    return formatRiderSubscriptionItem([
         'id'                => $subId,
         'subscription_code' => $subCode,
         'plan_id'           => $planId,
         'plan_code'         => $planCode,
         'vehicle_type'      => $vehicleType,
+        'vehicle_name'      => $plan['vehicle_name'] ?? null,
         'amount_paid'       => $amount,
         'payment_mode'      => $paymentMode,
         'txn_reference'     => $finalTxnRef,
         'duration_days'     => $durationDays,
         'starts_at'         => $startsAt,
         'expires_at'        => $expiresAt,
-        'remaining_seconds' => $remSec,
-        'remaining_days'    => (int)ceil($remSec / 86400),
         'status'            => 'active',
-    ];
+    ]);
 }

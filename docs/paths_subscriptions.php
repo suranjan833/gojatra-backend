@@ -29,12 +29,12 @@ return [
             'tags' => ['Admin App - Subscriptions'],
             'operationId' => 'addAdminSubscription',
             'summary' => 'Create Subscription (Admin)',
-            'description' => 'Creates a subscription plan (`vehicle_type` e.g. `bike`, `auto`, `sedan`, `ac_sedan`, `prime`, `amount`, `from_date`, and `to_date`). `start_time` and `end_time` are optional; if `end_time` is omitted, it expires automatically at 12:00 AM midnight after `to_date` ends.',
+            'description' => 'Creates a days-based subscription plan (`vehicle_type`, `amount`, `days`). Backend automatically calculates 24 hours per day from the rider\'s recharge time (and queues renewals on top of active passes).',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string'], 'duration_value' => ['type' => 'integer'], 'duration_unit' => ['type' => 'string'], 'status' => ['type' => 'string']],
-                ['vehicle_type', 'amount', 'from_date', 'to_date'],
-                ['vehicle_type' => 'bike', 'amount' => 499, 'from_date' => '2026-12-11', 'to_date' => '2026-12-31', 'start_time' => '09:00', 'end_time' => '', 'duration_value' => 21, 'duration_unit' => 'days', 'status' => 'active']
+                ['vehicle_type' => ['type' => 'string'], 'amount' => ['type' => 'number'], 'days' => ['type' => 'integer'], 'status' => ['type' => 'string']],
+                ['vehicle_type', 'amount', 'days'],
+                ['vehicle_type' => 'bike', 'amount' => 25, 'days' => 1, 'status' => 'active']
             ),
             'responses' => [
                 '201' => $jsonRes('Plan created', ['success' => true, 'message' => 'Subscription plan created successfully.', 'data' => ['id' => 1, 'plan_code' => 'SUB-A1B2C3', 'vehicle_type' => 'bike', 'amount' => 499, 'status' => 'active']]),
@@ -106,12 +106,12 @@ return [
             'tags' => ['Rider App - Subscriptions'],
             'operationId' => 'subscribeRiderPlan',
             'summary' => 'Take / Purchase Subscription (Rider)',
-            'description' => 'Rider subscribes to a plan (`plan_id`, `payment_mode`, optional `promo_code`, `from_date`, `to_date`, `start_time`, `end_time`, `days`). Passing `promo_code` applies price discount, `bonus_days`, or `bonus_amount` (wallet bonus).',
+            'description' => 'Rider purchases or renews a plan (`plan_id`, `payment_mode`, optional `promo_code`, `days`). Starts at current time (`NOW()`), or queues onto the end of the current active pass (`is_queued: true`) so remaining time is never lost.',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
-                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'promo_code' => ['type' => 'string'], 'from_date' => ['type' => 'string'], 'to_date' => ['type' => 'string'], 'start_time' => ['type' => 'string'], 'end_time' => ['type' => 'string']],
+                ['plan_id' => ['type' => 'integer'], 'payment_mode' => ['type' => 'string'], 'promo_code' => ['type' => 'string']],
                 ['plan_id'],
-                ['plan_id' => 1, 'payment_mode' => 'upi', 'promo_code' => 'RIDEREXTRA5', 'from_date' => '2026-12-11', 'to_date' => '2026-12-31']
+                ['plan_id' => 1, 'payment_mode' => 'upi', 'promo_code' => 'RIDEREXTRA5']
             ),
             'responses' => [
                 '201' => $jsonRes('Subscription activated', ['success' => true, 'message' => 'Subscription activated successfully.', 'data' => ['subscription_code' => 'RSUB-1234ABCD', 'expires_at' => '2027-01-01 00:00:00', 'status' => 'active']]),
@@ -123,8 +123,8 @@ return [
         'get' => [
             'tags' => ['Rider App - Subscriptions'],
             'operationId' => 'getMyRiderSubscription',
-            'summary' => 'Get My Active Subscription & History (Rider)',
-            'description' => 'Returns whether the rider has an active subscription (`is_subscribed`), `active_subscription` with `remaining_seconds`, and past `history`.',
+            'summary' => 'Get My Active, Queued & Past Subscriptions (Rider)',
+            'description' => 'Returns `is_subscribed`, `active_subscription`, `queued_subscriptions` (upcoming add-on renewals), `overall_expires_at`, `total_remaining_seconds`, `expiring_soon` (true when <= 2 hours left with no queued pass), and `history`.',
             'security' => [['BearerAuth' => []]],
             'responses' => [
                 '200' => $jsonRes('Subscription fetched', ['success' => true, 'message' => 'Rider subscription details fetched.', 'data' => ['is_subscribed' => true, 'active_subscription' => ['status' => 'active', 'expires_at' => '2027-01-01 00:00:00'], 'history' => []]]),

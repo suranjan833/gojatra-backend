@@ -104,12 +104,22 @@ try {
         ]);
     }
 
+    $window = computeRiderSubscriptionWindow(
+        $pdo,
+        $riderId,
+        (int)$plan['duration_value'],
+        (string)$plan['duration_unit']
+    );
+    $startsAt  = $window['starts_at'];
+    $expiresAt = $window['expires_at'];
+    $isQueued  = $window['is_queued'];
+
     $activated = activateRiderSubscription(
         $pdo,
         $riderId,
         $plan,
-        (string)$order['starts_at'],
-        (string)$order['expires_at'],
+        $startsAt,
+        $expiresAt,
         (int)$order['duration_days'],
         $paymentMode,
         $txnRef,
@@ -118,17 +128,30 @@ try {
 
     $pdo->prepare('
         UPDATE cashfree_subscription_orders
-        SET status = "paid", cf_payment_id = ?, payment_mode = ?
+        SET status = "paid", cf_payment_id = ?, payment_mode = ?, starts_at = ?, expires_at = ?
         WHERE id = ?
-    ')->execute([$cfPaymentId, $paymentMode, (int)$order['id']]);
+    ')->execute([$cfPaymentId, $paymentMode, $startsAt, $expiresAt, (int)$order['id']]);
 
     $pdo->commit();
 
-    sendResponse(true, 'Payment verified & subscription activated successfully.', [
-        'order_id'            => $orderId,
-        'cf_payment_id'       => $cfPaymentId,
-        'is_subscribed'       => true,
-        'active_subscription' => $activated,
+    $subState = getRiderSubscriptionState($pdo, $riderId);
+    $msg = $isQueued
+        ? 'Payment verified & pass queued onto your active subscription!'
+        : 'Payment verified & subscription activated successfully.';
+
+    sendResponse(true, $msg, [
+        'order_id'                => $orderId,
+        'cf_payment_id'           => $cfPaymentId,
+        'is_subscribed'           => true,
+        'is_queued'               => $isQueued,
+        'purchased_subscription'  => $activated,
+        'active_subscription'     => $subState['active_subscription'],
+        'queued_subscriptions'    => $subState['queued_subscriptions'],
+        'queued_count'            => $subState['queued_count'],
+        'overall_expires_at'      => $subState['overall_expires_at'],
+        'total_remaining_seconds' => $subState['total_remaining_seconds'],
+        'total_remaining_days'    => $subState['total_remaining_days'],
+        'expiring_soon'           => $subState['expiring_soon'],
     ]);
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {

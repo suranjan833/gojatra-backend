@@ -12,17 +12,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
 
-$input        = getJsonInput();
-$planId       = (int)($input['plan_id'] ?? 0);
-$paymentMode  = strtolower(trim((string)($input['payment_mode'] ?? 'upi')));
-$fromDate    = trim((string)($input['from_date'] ?? $input['start_date'] ?? ''));
-$toDate      = trim((string)($input['to_date'] ?? $input['end_date'] ?? $input['calendar_date'] ?? ''));
-$startTime   = trim((string)($input['start_time'] ?? ''));
-$endTime     = trim((string)($input['end_time'] ?? $input['time'] ?? ''));
+$input       = getJsonInput();
+$planId      = (int)($input['plan_id'] ?? 0);
+$paymentMode = strtolower(trim((string)($input['payment_mode'] ?? 'upi')));
 $customDays  = isset($input['days']) ? (int)$input['days'] : 0;
 $promoCode   = strtoupper(trim((string)($input['promo_code'] ?? $input['coupon_code'] ?? '')));
 
-$errors = validateDateRangeAndTime($fromDate ?: null, $toDate ?: null, $startTime ?: null, $endTime ?: null);
+$errors = [];
 if ($planId <= 0) {
     $errors['plan_id'][] = 'Valid plan_id is required.';
 }
@@ -69,16 +65,14 @@ try {
         $bonusAmount  = (float)($check['bonus_amount'] ?? 0.0);
     }
 
-    $useFromDate  = $fromDate !== '' ? $fromDate : ($plan['from_date'] ?? null);
-    $useToDate    = $toDate !== '' ? $toDate : ($plan['to_date'] ?? ($plan['calendar_date'] ?? null));
-    $useStartTime = $startTime !== '' ? $startTime : ($plan['start_time'] ?? null);
-    $useTime      = $endTime !== '' ? $endTime : ($plan['end_time'] ?? null);
     $durationVal  = $customDays > 0 ? $customDays : (int)$plan['duration_value'];
-    $durationUnit = $customDays > 0 ? 'days' : $plan['duration_unit'];
+    $durationUnit = $customDays > 0 ? 'days' : (string)$plan['duration_unit'];
     $durationDays = ($customDays > 0 ? $customDays : (int)$plan['duration_days']) + $bonusDays;
 
-    $startsAt  = calculateSubscriptionStart($useFromDate, $useStartTime);
-    $expiresAt = calculateSubscriptionExpiry($durationVal, $durationUnit, $useToDate, $useTime);
+    $window    = computeRiderSubscriptionWindow($pdo, $riderId, $durationVal, $durationUnit);
+    $startsAt  = $window['starts_at'];
+    $expiresAt = $window['expires_at'];
+    $isQueued  = $window['is_queued'];
     if ($bonusDays > 0) {
         $expiresAt = date('Y-m-d H:i:s', strtotime($expiresAt . " +{$bonusDays} days"));
     }
@@ -145,7 +139,19 @@ try {
 
     $pdo->commit();
 
-    sendResponse(true, 'Subscription activated successfully.', $activated, 201);
+    $subState = getRiderSubscriptionState($pdo, $riderId);
+    $activated['is_queued']               = $isQueued;
+    $activated['active_subscription']     = $subState['active_subscription'];
+    $activated['queued_subscriptions']    = $subState['queued_subscriptions'];
+    $activated['queued_count']            = $subState['queued_count'];
+    $activated['overall_expires_at']      = $subState['overall_expires_at'];
+    $activated['total_remaining_seconds'] = $subState['total_remaining_seconds'];
+
+    $msg = $isQueued
+        ? 'Subscription renewed & queued onto your active pass!'
+        : 'Subscription activated successfully.';
+
+    sendResponse(true, $msg, $activated, 201);
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();

@@ -44,30 +44,18 @@ try {
     $stmt->execute($params);
     $plans = array_map('formatPlanRow', $stmt->fetchAll());
 
-    // Fetch rider's active subscription if any
-    $activeStmt = $pdo->prepare('
-        SELECT rs.*, sp.plan_code
-        FROM rider_subscriptions rs
-        LEFT JOIN subscription_plans sp ON rs.plan_id = sp.id
-        WHERE rs.rider_id = ? AND rs.status = "active" AND rs.expires_at > NOW()
-        ORDER BY rs.id DESC LIMIT 1
-    ');
-    $activeStmt->execute([$riderId]);
-    $active = $activeStmt->fetch() ?: null;
-
-    if ($active) {
-        $active['id'] = (int)$active['id'];
-        $active['plan_id'] = (int)$active['plan_id'];
-        $active['amount_paid'] = (float)$active['amount_paid'];
-        $remSec = max(0, strtotime($active['expires_at']) - time());
-        $active['remaining_seconds'] = $remSec;
-        $active['remaining_days']    = (int)ceil($remSec / 86400);
-    }
+    $subState = getRiderSubscriptionState($pdo, $riderId);
 
     sendResponse(true, 'Subscription plans fetched successfully.', [
-        'rider_vehicle_type'  => $riderVehicle ?: null,
-        'active_subscription' => $active,
-        'plans'               => $plans,
+        'rider_vehicle_type'      => $riderVehicle ?: null,
+        'active_subscription'     => $subState['active_subscription'],
+        'queued_subscriptions'    => $subState['queued_subscriptions'],
+        'queued_count'            => $subState['queued_count'],
+        'overall_expires_at'      => $subState['overall_expires_at'],
+        'total_remaining_seconds' => $subState['total_remaining_seconds'],
+        'total_remaining_days'    => $subState['total_remaining_days'],
+        'expiring_soon'           => $subState['expiring_soon'],
+        'plans'                   => $plans,
     ]);
 } catch (PDOException $e) {
     sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);

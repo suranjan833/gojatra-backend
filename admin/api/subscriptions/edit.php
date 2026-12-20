@@ -19,12 +19,7 @@ if ($id <= 0) {
     sendResponse(false, 'Valid id is required.', null, 422, ['id' => ['Valid id is required.']]);
 }
 
-$fromDate  = isset($input['from_date']) ? trim((string)$input['from_date']) : (isset($input['start_date']) ? trim((string)$input['start_date']) : null);
-$toDate    = isset($input['to_date']) ? trim((string)$input['to_date']) : (isset($input['end_date']) ? trim((string)$input['end_date']) : (isset($input['calendar_date']) ? trim((string)$input['calendar_date']) : null));
-$startTime = isset($input['start_time']) ? trim((string)$input['start_time']) : null;
-$endTime   = isset($input['end_time']) ? trim((string)$input['end_time']) : (isset($input['time']) ? trim((string)$input['time']) : null);
-$errors    = validateDateRangeAndTime($fromDate, $toDate, $startTime, $endTime);
-
+$errors = [];
 if (isset($input['amount']) && (!is_numeric($input['amount']) || (float)$input['amount'] <= 0)) {
     $errors['amount'][] = 'Amount must be greater than 0.';
 }
@@ -59,41 +54,18 @@ try {
         $params[] = (float)$input['amount'];
     }
 
-    if (isset($input['duration_value']) || isset($input['days']) || isset($input['duration_unit'])) {
-        $val  = (int)($input['duration_value'] ?? $input['days'] ?? $existing['duration_value']);
-        $unit = strtolower(trim((string)($input['duration_unit'] ?? $existing['duration_unit'])));
-        if ($val <= 0 || !in_array($unit, ['days', 'hours', 'months'], true)) {
-            sendResponse(false, 'Invalid duration_value or duration_unit.', null, 422);
+    if (isset($input['days']) || isset($input['duration_days']) || isset($input['duration_value'])) {
+        $days = (int)($input['days'] ?? $input['duration_days'] ?? $input['duration_value'] ?? 0);
+        if ($days <= 0) {
+            sendResponse(false, 'days must be a positive integer.', null, 422);
         }
         $fields[] = 'duration_value = ?';
-        $params[] = $val;
-        $fields[] = 'duration_unit = ?';
-        $params[] = $unit;
+        $params[] = $days;
+        $fields[] = 'duration_unit = "days"';
         $fields[] = 'duration_days = ?';
-        $params[] = normalizeDurationDays($val, $unit);
+        $params[] = $days;
     }
 
-    if ($fromDate !== null && $fromDate !== '') {
-        $fields[] = 'from_date = ?';
-        $params[] = $fromDate;
-    }
-    if ($toDate !== null && $toDate !== '') {
-        $fields[] = 'to_date = ?';
-        $params[] = $toDate;
-    }
-    $effectiveFrom = ($fromDate !== null && $fromDate !== '') ? $fromDate : ($existing['from_date'] ?? null);
-    $effectiveTo   = ($toDate !== null && $toDate !== '') ? $toDate : ($existing['to_date'] ?? null);
-    if ($effectiveFrom && $effectiveTo && strtotime($effectiveTo) < strtotime($effectiveFrom)) {
-        sendResponse(false, 'to_date must be on or after from_date.', null, 422);
-    }
-    if ($startTime !== null) {
-        $fields[] = 'start_time = NULLIF(?, "")';
-        $params[] = $startTime;
-    }
-    if ($endTime !== null) {
-        $fields[] = 'end_time = NULLIF(?, "")';
-        $params[] = $endTime;
-    }
     if (isset($input['status'])) {
         $fields[] = 'status = ?';
         $params[] = $input['status'];

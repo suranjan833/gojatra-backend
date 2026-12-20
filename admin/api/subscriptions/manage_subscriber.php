@@ -67,16 +67,9 @@ try {
         sendResponse(false, 'Subscription plan not found.', null, 404);
     }
 
-    $startsAt  = calculateSubscriptionStart($plan['from_date'] ?? null, $plan['start_time'] ?? null);
-    $expiresAt = calculateSubscriptionExpiry(
-        (int)$plan['duration_value'],
-        (string)$plan['duration_unit'],
-        $plan['to_date'] ?? ($plan['calendar_date'] ?? null),
-        $plan['end_time'] ?? null
-    );
-    if (strtotime($expiresAt) <= time()) {
-        $expiresAt = calculateSubscriptionExpiry((int)$plan['duration_value'], (string)$plan['duration_unit'], null, null);
-    }
+    $window    = computeRiderSubscriptionWindow($pdo, $riderId, (int)$plan['duration_value'], (string)$plan['duration_unit']);
+    $startsAt  = $window['starts_at'];
+    $expiresAt = $window['expires_at'];
 
     $pdo->beginTransaction();
     $activated = activateRiderSubscription(
@@ -92,9 +85,15 @@ try {
     );
     $pdo->commit();
 
+    $subState = getRiderSubscriptionState($pdo, $riderId);
+
     sendResponse(true, 'Subscription activated for rider by admin.', [
-        'rider_id'            => $riderId,
-        'active_subscription' => $activated,
+        'rider_id'                => $riderId,
+        'is_queued'               => $window['is_queued'],
+        'purchased_subscription'  => $activated,
+        'active_subscription'     => $subState['active_subscription'],
+        'queued_subscriptions'    => $subState['queued_subscriptions'],
+        'overall_expires_at'      => $subState['overall_expires_at'],
     ], 201);
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {

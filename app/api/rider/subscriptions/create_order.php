@@ -12,15 +12,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
 
-$input       = getJsonInput();
-$planId      = (int)($input['plan_id'] ?? 0);
-$fromDate    = trim((string)($input['from_date'] ?? $input['start_date'] ?? ''));
-$toDate      = trim((string)($input['to_date'] ?? $input['end_date'] ?? $input['calendar_date'] ?? ''));
-$startTime   = trim((string)($input['start_time'] ?? ''));
-$endTime     = trim((string)($input['end_time'] ?? $input['time'] ?? ''));
-$customDays  = isset($input['days']) ? (int)$input['days'] : 0;
+$input      = getJsonInput();
+$planId     = (int)($input['plan_id'] ?? 0);
+$customDays = isset($input['days']) ? (int)$input['days'] : 0;
 
-$errors = validateDateRangeAndTime($fromDate ?: null, $toDate ?: null, $startTime ?: null, $endTime ?: null);
+$errors = [];
 if ($planId <= 0) {
     $errors['plan_id'][] = 'Valid plan_id is required.';
 }
@@ -56,16 +52,14 @@ try {
     }
 
     $amount       = (float)$plan['amount'];
-    $useFromDate  = $fromDate !== '' ? $fromDate : ($plan['from_date'] ?? null);
-    $useToDate    = $toDate !== '' ? $toDate : ($plan['to_date'] ?? ($plan['calendar_date'] ?? null));
-    $useStartTime = $startTime !== '' ? $startTime : ($plan['start_time'] ?? null);
-    $useTime      = $endTime !== '' ? $endTime : ($plan['end_time'] ?? null);
     $durationVal  = $customDays > 0 ? $customDays : (int)$plan['duration_value'];
-    $durationUnit = $customDays > 0 ? 'days' : $plan['duration_unit'];
+    $durationUnit = $customDays > 0 ? 'days' : (string)$plan['duration_unit'];
     $durationDays = $customDays > 0 ? $customDays : (int)$plan['duration_days'];
 
-    $startsAt  = calculateSubscriptionStart($useFromDate, $useStartTime);
-    $expiresAt = calculateSubscriptionExpiry($durationVal, $durationUnit, $useToDate, $useTime);
+    $window    = computeRiderSubscriptionWindow($pdo, $riderId, $durationVal, $durationUnit);
+    $startsAt  = $window['starts_at'];
+    $expiresAt = $window['expires_at'];
+    $isQueued  = $window['is_queued'];
 
     if (strtotime($expiresAt) <= time()) {
         sendResponse(false, 'Selected expiry date/time must be in the future.', null, 422);
@@ -143,6 +137,7 @@ try {
         'duration_days'       => $durationDays,
         'starts_at'           => $startsAt,
         'expires_at'          => $expiresAt,
+        'is_queued'           => $isQueued,
         'cashfree_configured' => true,
         'plan'                => formatPlanRow($plan),
     ], 201);
