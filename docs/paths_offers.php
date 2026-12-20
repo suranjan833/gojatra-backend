@@ -29,7 +29,7 @@ return [
             'tags' => ['Admin App - Offers'],
             'operationId' => 'addAdminOffer',
             'summary' => 'Create Offer / Promo (Admin)',
-            'description' => 'Admin creates an offer/promo for `user`, `rider`, or `all` with price rules (`min_amount`, optional `max_amount`, `discount_type`: `flat` or `percentage`, `max_discount`).',
+            'description' => 'Admin creates an offer/promo for `user`, `rider`, or `all` with price rules (`min_amount`, optional `max_amount`, `discount_type`: `flat` or `percentage`, `max_discount` / `upto` cap on maximum discount regardless of ride fare, plus optional `bonus_days` / `bonus_amount` for rider subscriptions).',
             'security' => [['BearerAuth' => []]],
             'requestBody' => $jsonBody(
                 [

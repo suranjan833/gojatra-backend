@@ -71,21 +71,37 @@ try {
         $fields[] = 'discount_type = ?';
         $params[] = $dt;
     }
-    if (isset($input['discount_value'])) {
-        if (!is_numeric($input['discount_value']) || (float)$input['discount_value'] <= 0) {
-            sendResponse(false, 'discount_value must be greater than 0.', null, 422);
+    if (isset($input['discount_value']) || isset($input['flat_amount'])) {
+        $dv = $input['discount_value'] ?? $input['flat_amount'];
+        if (!is_numeric($dv) || (float)$dv < 0) {
+            sendResponse(false, 'discount_value must be 0 or greater.', null, 422);
         }
         $fields[] = 'discount_value = ?';
-        $params[] = (float)$input['discount_value'];
+        $params[] = (float)$dv;
     }
-    foreach (['max_discount', 'bonus_amount', 'min_amount', 'max_amount'] as $numCol) {
+    $existingCols = getOffersTableColumns($pdo);
+
+    if (array_key_exists('max_discount', $input) || array_key_exists('upto', $input) || array_key_exists('upto_amount', $input) || array_key_exists('upto_discount', $input)) {
+        $val = $input['max_discount'] ?? $input['upto'] ?? $input['upto_amount'] ?? $input['upto_discount'] ?? null;
+        if ($val !== null && $val !== '' && (!is_numeric($val) || (float)$val < 0)) {
+            sendResponse(false, 'max_discount (upto) must be 0 or greater.', null, 422);
+        }
+        $fields[] = 'max_discount = ?';
+        $params[] = ($val === null || $val === '') ? null : (float)$val;
+    }
+    foreach (['min_amount', 'max_amount'] as $numCol) {
         if (array_key_exists($numCol, $input)) {
             $val = $input[$numCol];
             $fields[] = "$numCol = ?";
-            $params[] = ($val === null || $val === '') ? (in_array($numCol, ['min_amount', 'bonus_amount'], true) ? 0.0 : null) : (float)$val;
+            $params[] = ($val === null || $val === '') ? ($numCol === 'min_amount' ? 0.0 : null) : (float)$val;
         }
     }
-    if (isset($input['bonus_days'])) {
+    if (in_array('bonus_amount', $existingCols, true) && array_key_exists('bonus_amount', $input)) {
+        $val = $input['bonus_amount'];
+        $fields[] = 'bonus_amount = ?';
+        $params[] = ($val === null || $val === '') ? 0.0 : max(0.0, (float)$val);
+    }
+    if (in_array('bonus_days', $existingCols, true) && isset($input['bonus_days'])) {
         $fields[] = 'bonus_days = ?';
         $params[] = max(0, (int)$input['bonus_days']);
     }

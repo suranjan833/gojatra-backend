@@ -29,14 +29,13 @@ function calculateOfferDiscount(array $offer, float $amount): array
     }
 
     $discountValue = (float)$offer['discount_value'];
-    if (($offer['discount_type'] ?? 'flat') === 'percentage') {
-        $discount = round(($amount * $discountValue) / 100, 2);
-        $maxCap = isset($offer['max_discount']) && $offer['max_discount'] !== null ? (float)$offer['max_discount'] : null;
-        if ($maxCap !== null && $maxCap > 0) {
-            $discount = min($discount, $maxCap);
-        }
-    } else {
-        $discount = round($discountValue, 2);
+    $discount = ($offer['discount_type'] ?? 'flat') === 'percentage'
+        ? round(($amount * $discountValue) / 100, 2)
+        : round($discountValue, 2);
+
+    $maxCap = isset($offer['max_discount']) && $offer['max_discount'] !== null ? (float)$offer['max_discount'] : null;
+    if ($maxCap !== null && $maxCap > 0) {
+        $discount = min($discount, $maxCap);
     }
 
     $discount = min($discount, $amount);
@@ -128,6 +127,7 @@ function formatOfferRow(array $row, ?float $price = null, ?array $eligibility = 
         'discount_type'        => $row['discount_type'],
         'discount_value'       => (float)$row['discount_value'],
         'max_discount'         => $row['max_discount'] !== null ? (float)$row['max_discount'] : null,
+        'upto'                 => $row['max_discount'] !== null ? (float)$row['max_discount'] : null,
         'bonus_days'           => (int)($row['bonus_days'] ?? 0),
         'bonus_amount'         => (float)($row['bonus_amount'] ?? 0),
         'min_amount'           => (float)$row['min_amount'],
@@ -296,5 +296,14 @@ function handleOfferApply(PDO $pdo, string $role): void
             $pdo->rollBack();
         }
         sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);
+    }
+}
+
+function getOffersTableColumns(PDO $pdo): array
+{
+    try {
+        return $pdo->query('SHOW COLUMNS FROM offers_promos')->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {
+        return [];
     }
 }
