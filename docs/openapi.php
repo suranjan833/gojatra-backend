@@ -92,6 +92,8 @@ $adminPaths        = require __DIR__ . '/paths_admin.php';
 $adminManagePaths  = require __DIR__ . '/paths_admin_manage.php';
 $subscriptionPaths = require __DIR__ . '/paths_subscriptions.php';
 $offerPaths        = require __DIR__ . '/paths_offers.php';
+$mapsZonePaths     = require __DIR__ . '/paths_maps_zones.php';
+$faresRidesPaths   = require __DIR__ . '/paths_fares_rides.php';
 
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $isLocal = str_contains($host, 'localhost') || str_contains($host, '127.0.0.1');
@@ -124,11 +126,14 @@ $spec = [
         ['name' => 'User App - Profile', 'description' => 'Customer profile, emergency contact, wallet balance, and saved places'],
         ['name' => 'User App - Terms', 'description' => 'Fetch active Terms & Conditions for the mobile app'],
         ['name' => 'User App - Offers', 'description' => 'Fetch active offers/promos and avail discounts by price'],
+        ['name' => 'User App - Maps & Zones', 'description' => 'Secure Google Places search, reverse geocode, directions, and service zone validation'],
+        ['name' => 'User App - Rides & Booking', 'description' => 'Dynamic fare estimation (Admin rules + GST), ride booking, live status, and cancel'],
         ['name' => 'Rider App - Onboarding', 'description' => 'Rider phone check, OTP verification, and profile/vehicle setup'],
         ['name' => 'Rider App - KYC', 'description' => 'Incremental selfie/document upload, progress resume, and final submit'],
         ['name' => 'Rider App - Dashboard', 'description' => 'Real-time rider stats, KYC status, and online/offline toggle'],
         ['name' => 'Rider App - Subscriptions', 'description' => 'Browse, purchase, and check active rider subscriptions'],
         ['name' => 'Rider App - Offers', 'description' => 'Fetch active rider offers/promos and avail discounts by price'],
+        ['name' => 'Rider App - Rides', 'description' => 'Fetch nearby ride requests, accept rides, verify OTP, and complete trips'],
         ['name' => 'Admin App - Auth', 'description' => 'Administrator login and profile management'],
         ['name' => 'Admin App - Onboarding', 'description' => 'Create, edit, delete, and list User App onboarding screens'],
         ['name' => 'Admin App - Terms', 'description' => 'Add and fetch Terms & Conditions from the admin panel'],
@@ -137,13 +142,15 @@ $spec = [
         ['name' => 'Admin App - Vehicles', 'description' => 'Add, edit, delete vehicle categories, fare rates, and coming soon status'],
         ['name' => 'Admin App - Subscriptions', 'description' => 'Create, edit, delete subscription plans and view rider subscribers'],
         ['name' => 'Admin App - Offers', 'description' => 'Create, edit, delete offers/promos for user and rider and view redemptions'],
+        ['name' => 'Admin App - Service Zones', 'description' => 'Draw, manage, and test polygon service zones with lat/lng coordinates'],
+        ['name' => 'Admin App - Dynamic Fares & Rides', 'description' => 'Configure dynamic vehicle base fare, time-slot per-km rates, GST%, and monitor bookings'],
     ],
     'components' => [
         'securitySchemes' => [
             'BearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'JWT'],
         ],
     ],
-    'paths' => array_merge($userPaths, $riderPaths, $adminPaths, $adminManagePaths, $subscriptionPaths, $offerPaths),
+    'paths' => array_merge($userPaths, $riderPaths, $adminPaths, $adminManagePaths, $subscriptionPaths, $offerPaths, $mapsZonePaths, $faresRidesPaths),
 ];
 
 echo json_encode($spec, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

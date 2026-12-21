@@ -15,6 +15,7 @@ database/
 *.sql
 config/database.txt
 config/database.php
+config/google_maps.php
 # config/cashfree.php (temporarily tracked for sandbox testing; re-enable before production keys)
 
 # Archives

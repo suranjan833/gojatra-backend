@@ -1,0 +1,120 @@
+<?php
+/**
+ * User App: Dynamic Fare Estimate API (Connected to Admin Zones, Fare Rules & Promos)
+ * Endpoint: POST /app/api/user/rides/estimate
+ * Body: {"pickup_lat": 22.5726, "pickup_lng": 88.3639, "drop_lat": 22.5535, "drop_lng": 88.3523, "promo_code": "FIRST75"}
+ */
+
+require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/rate_limit.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/maps_helper.php';
+require_once __DIR__ . '/../../../../shared/fare_helper.php';
+require_once __DIR__ . '/../../../../shared/offer_helper.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    sendResponse(false, 'Method not allowed. Use POST.', null, 405);
+}
+
+$auth = authenticate($pdo, 'user');
+$userId = (int)$auth['user_id'];
+checkRateLimit($pdo, 'user_ride_estimate', (string)$userId, 25, 60);
+
+$input     = getJsonInput();
+$pLat      = $input['pickup_lat'] ?? null;
+$pLng      = $input['pickup_lng'] ?? null;
+$dLat      = $input['drop_lat'] ?? null;
+$dLng      = $input['drop_lng'] ?? null;
+$promoCode = strtoupper(trim((string)($input['promo_code'] ?? $input['coupon_code'] ?? '')));
+
+if (!is_numeric($pLat) || !is_numeric($pLng) || !is_numeric($dLat) || !is_numeric($dLng)) {
+    sendResponse(false, 'Valid pickup_lat, pickup_lng, drop_lat, and drop_lng are required.', null, 422);
+}
+
+$pickupLat = (float)$pLat;
+$pickupLng = (float)$pLng;
+$dropLat   = (float)$dLat;
+$dropLng   = (float)$dLng;
+
+try {
+    $pickupZone = findContainingZone($pdo, $pickupLat, $pickupLng, true);
+    if ($pickupZone === null) {
+        sendResponse(false, 'Sorry, GoJatra service is not available at this pickup location yet.', ['service_available' => false], 422);
+    }
+
+    $dropZone  = findContainingZone($pdo, $dropLat, $dropLng, true);
+    $tripScope = $dropZone !== null ? 'local' : 'outstation';
+
+    $route      = getRouteDistanceAndDuration($pdo, $pickupLat, $pickupLng, $dropLat, $dropLng);
+    $distanceKm = (float)$route['distance_km'];
+    $slotInfo   = getCurrentTimeSlot();
+
+    $offerRow = null;
+    if ($promoCode !== '') {
+        $oStmt = $pdo->prepare('SELECT * FROM offers_promos WHERE code = ? LIMIT 1');
+        $oStmt->execute([$promoCode]);
+        $offerRow = $oStmt->fetch() ?: null;
+    }
+
+    $rulesStmt = $pdo->query('
+        SELECT fr.*, vc.name AS vehicle_name, vc.description AS vehicle_description,
+               vc.icon_name, vc.icon_image, vc.capacity, vc.is_coming_soon
+        FROM fare_rules fr
+        LEFT JOIN vehicle_categories vc ON fr.vehicle_type = vc.slug
+        WHERE fr.is_active = 1 AND (vc.id IS NULL OR (vc.is_active = 1 AND vc.is_coming_soon = 0))
+        ORDER BY fr.base_fare ASC, fr.id ASC
+    ');
+
+    $vehicles = [];
+    foreach ($rulesStmt->fetchAll() as $rule) {
+        $fare = calculateDynamicFare($rule, $distanceKm, $tripScope, $slotInfo);
+        $discountAmt = 0.0;
+        $promoStatus = null;
+
+        if ($offerRow !== null) {
+            $check = checkOfferEligibility($pdo, $offerRow, $userId, 'user', $fare['total_fare'], $rule['vehicle_type']);
+            if ($check['eligible']) {
+                $discountAmt = $check['discount_amount'];
+                $promoStatus = 'applied';
+            } else {
+                $promoStatus = $check['reason'];
+            }
+        }
+
+        $finalPayable = max(0.0, round($fare['total_fare'] - $discountAmt, 2));
+        $vehicles[] = [
+            'vehicle_type'     => $rule['vehicle_type'],
+            'vehicle_name'     => $rule['vehicle_name'] ?? ucfirst($rule['vehicle_type']),
+            'description'      => $rule['vehicle_description'] ?? '',
+            'icon_name'        => $rule['icon_name'] ?? 'car',
+            'icon_image'       => $rule['icon_image'] ?? null,
+            'capacity'         => isset($rule['capacity']) ? (int)$rule['capacity'] : 4,
+            'eta_minutes'      => max(2, min(12, (int)ceil(($route['duration_minutes'] ?? 5) / 3))),
+            'time_slot'        => $fare['time_slot'],
+            'time_slot_label'  => $fare['time_slot_label'],
+            'base_fare'        => $fare['base_fare'],
+            'base_distance_km' => $fare['base_distance_km'],
+            'extra_km'         => $fare['extra_km'],
+            'per_km_rate'      => $fare['per_km_rate'],
+            'distance_fare'    => $fare['distance_fare'],
+            'subtotal'         => $fare['subtotal'],
+            'gst_percent'      => $fare['gst_percent'],
+            'gst_amount'       => $fare['gst_amount'],
+            'estimated_fare'   => $fare['total_fare'],
+            'discount_amount'  => $discountAmt,
+            'final_fare'       => $finalPayable,
+            'promo_status'     => $promoStatus,
+        ];
+    }
+
+    sendResponse(true, 'Fare estimate calculated successfully.', [
+        'service_available' => true,
+        'trip_scope'        => $tripScope,
+        'pickup_zone'       => ['id' => $pickupZone['id'], 'zone_code' => $pickupZone['zone_code'], 'name' => $pickupZone['name']],
+        'drop_zone'         => $dropZone ? ['id' => $dropZone['id'], 'zone_code' => $dropZone['zone_code'], 'name' => $dropZone['name']] : null,
+        'route'             => $route,
+        'vehicles'          => $vehicles,
+    ]);
+} catch (PDOException $e) {
+    sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);
+}

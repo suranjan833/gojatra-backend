@@ -1,0 +1,71 @@
+<?php
+/**
+ * Rider App: Update Ride Status (arrived -> in_progress [OTP] -> completed / cancelled)
+ * Endpoint: POST /app/api/rider/rides/update_status
+ * Body: {"ride_id": 1, "status": "arrived|in_progress|completed|cancelled", "otp": "1234", "reason": "..."}
+ */
+
+require_once __DIR__ . '/../../../../shared/bootstrap.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    sendResponse(false, 'Method not allowed. Use POST.', null, 405);
+}
+
+$auth = authenticate($pdo, 'rider');
+$riderId = (int)$auth['user_id'];
+
+$input     = getJsonInput();
+$rideId    = (int)($input['ride_id'] ?? 0);
+$newStatus = strtolower(trim((string)($input['status'] ?? '')));
+$otp       = trim((string)($input['otp'] ?? ''));
+$reason    = trim((string)($input['reason'] ?? 'Cancelled by rider'));
+
+if ($rideId <= 0 || !in_array($newStatus, ['arrived', 'in_progress', 'completed', 'cancelled'], true)) {
+    sendResponse(false, 'Valid ride_id and status (arrived, in_progress, completed, cancelled) are required.', null, 422);
+}
+
+try {
+    $stmt = $pdo->prepare('SELECT * FROM rides WHERE id = ? AND rider_id = ? LIMIT 1');
+    $stmt->execute([$rideId, $riderId]);
+    $ride = $stmt->fetch();
+
+    if (!$ride) {
+        sendResponse(false, 'Assigned ride not found.', null, 404);
+    }
+
+    if ($newStatus === 'in_progress') {
+        if ($otp === '' || $otp !== (string)$ride['start_otp']) {
+            sendResponse(false, 'Invalid 4-digit start OTP.', null, 422);
+        }
+        $pdo->prepare('UPDATE rides SET status = "in_progress", started_at = NOW() WHERE id = ?')->execute([$rideId]);
+    } elseif ($newStatus === 'arrived') {
+        $pdo->prepare('UPDATE rides SET status = "arrived", arrived_at = NOW() WHERE id = ?')->execute([$rideId]);
+    } elseif ($newStatus === 'completed') {
+        $finalFare = (float)$ride['estimated_fare'];
+        $pdo->beginTransaction();
+        $pdo->prepare('UPDATE rides SET status = "completed", final_fare = ?, completed_at = NOW() WHERE id = ?')
+            ->execute([$finalFare, $rideId]);
+        $pdo->prepare('UPDATE rider_profiles SET total_rides = total_rides + 1 WHERE user_id = ?')
+            ->execute([$riderId]);
+
+        $txnRef = 'RID-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+        $pdo->prepare('
+            INSERT INTO transactions (txn_reference, user_id, amount, type, category, payment_mode, status, notes)
+            VALUES (?, ?, ?, "credit", "ride_fare", ?, "success", ?)
+        ')->execute([$txnRef, $riderId, $finalFare, $ride['payment_mode'], "Ride {$ride['ride_code']} completed"]);
+        $pdo->commit();
+    } else {
+        $pdo->prepare('UPDATE rides SET status = "cancelled", cancel_reason = ?, cancelled_by = "rider", cancelled_at = NOW() WHERE id = ?')
+            ->execute([$reason, $rideId]);
+    }
+
+    sendResponse(true, "Ride status updated to $newStatus.", [
+        'ride_id' => $rideId,
+        'status'  => $newStatus,
+    ]);
+} catch (PDOException $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);
+}
