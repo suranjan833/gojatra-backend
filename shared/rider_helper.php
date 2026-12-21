@@ -159,34 +159,18 @@ function getRiderProgress(PDO $pdo, int $userId): array {
     ];
 }
 
+require_once __DIR__ . '/image_helper.php';
+
 function saveRiderUploadedFile(array $file, int $userId, string $prefix): string {
-    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-        sendResponse(false, 'File upload failed.', null, 400);
-    }
-
-    if (($file['size'] ?? 0) > 5 * 1024 * 1024) {
-        sendResponse(false, 'File size must be under 5MB.', null, 422);
-    }
-
-    $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
-    $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
-    if (!in_array($ext, $allowed, true)) {
-        sendResponse(false, 'Only JPG, PNG, WEBP, or PDF files are allowed.', null, 422);
-    }
-
-    $uploadDir = __DIR__ . '/../uploads/riders/' . $userId . '/';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
-    }
-
-    $fileName = $prefix . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-    $targetPath = $uploadDir . $fileName;
-
-    if (!move_uploaded_file($file['tmp_name'], $targetPath)) {
-        sendResponse(false, 'Could not save uploaded file.', null, 500);
-    }
-
-    return 'uploads/riders/' . $userId . '/' . $fileName;
+    return saveCompressedUpload(
+        $file,
+        __DIR__ . '/../uploads/riders/' . $userId . '/',
+        'uploads/riders/' . $userId,
+        $prefix,
+        ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+        1400,
+        78
+    );
 }
 
 function deleteRiderUploadedFile(?string $relativePath): void {

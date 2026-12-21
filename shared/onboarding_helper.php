@@ -3,35 +3,19 @@
  * Shared Helper Functions for User App Onboarding Screens
  */
 
+require_once __DIR__ . '/image_helper.php';
+
 function saveOnboardingImage(array $file): string
 {
-    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-        sendResponse(false, 'Image upload failed.', null, 400);
-    }
-
-    if (($file['size'] ?? 0) > 5 * 1024 * 1024) {
-        sendResponse(false, 'Image size must be under 5MB.', null, 422);
-    }
-
-    $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
-    $allowed = ['jpg', 'jpeg', 'png', 'webp', 'svg'];
-    if (!in_array($ext, $allowed, true)) {
-        sendResponse(false, 'Only JPG, PNG, WEBP, or SVG images are allowed.', null, 422);
-    }
-
-    $uploadDir = __DIR__ . '/../uploads/onboarding/';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
-    }
-
-    $fileName = 'onb_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-    $targetPath = $uploadDir . $fileName;
-
-    if (!move_uploaded_file($file['tmp_name'], $targetPath)) {
-        sendResponse(false, 'Could not save uploaded image.', null, 500);
-    }
-
-    return 'uploads/onboarding/' . $fileName;
+    return saveCompressedUpload(
+        $file,
+        __DIR__ . '/../uploads/onboarding/',
+        'uploads/onboarding',
+        'onb',
+        ['jpg', 'jpeg', 'png', 'webp', 'svg'],
+        1600,
+        88
+    );
 }
 
 function deleteOnboardingImage(?string $relativePath): void
