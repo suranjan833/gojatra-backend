@@ -67,6 +67,13 @@ if ($user) {
     ]);
 }
 
+$otherStmt = $pdo->prepare('SELECT role FROM users WHERE phone = ? AND role != "user" LIMIT 1');
+$otherStmt->execute([$phone]);
+$otherUser = $otherStmt->fetch();
+if ($otherUser) {
+    sendResponse(false, 'This phone number is already registered as a ' . ucfirst($otherUser['role']) . '. Please use a different number.', null, 409);
+}
+
 sendResponse(true, 'Phone verified successfully. Please complete your registration.', [
     'is_registered'  => false,
     'phone'          => $phone,

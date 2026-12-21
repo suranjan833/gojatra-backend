@@ -25,9 +25,13 @@ checkRateLimit($pdo, 'rider_check', $phone, 5, 60);
 
 runPeriodicIncompleteSignupCleanup($pdo, 3);
 
-$stmt = $pdo->prepare('SELECT id, name, status FROM users WHERE phone = ? AND role = "rider" LIMIT 1');
+$stmt = $pdo->prepare('SELECT id, name, role, status FROM users WHERE phone = ? LIMIT 1');
 $stmt->execute([$phone]);
 $rider = $stmt->fetch();
+
+if ($rider && $rider['role'] !== 'rider') {
+    sendResponse(false, 'This phone number is already registered as a ' . ucfirst($rider['role']) . '. Please use a different number.', null, 409);
+}
 
 if ($rider && purgeExpiredIncompleteSignups($pdo, 3, (int)$rider['id']) > 0) {
     $rider = false;
