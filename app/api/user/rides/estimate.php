@@ -63,22 +63,32 @@ try {
         $offerRow = $oStmt->fetch() ?: null;
     }
 
-    $rulesStmt = $pdo->query('
-        SELECT fr.*, vc.name AS vehicle_name, vc.description AS vehicle_description,
-               vc.icon_name, vc.icon_image, vc.capacity, vc.is_coming_soon
-        FROM fare_rules fr
-        LEFT JOIN vehicle_categories vc ON fr.vehicle_type = vc.slug
-        WHERE fr.is_active = 1 AND (vc.id IS NULL OR (vc.is_active = 1 AND vc.is_coming_soon = 0))
-        ORDER BY fr.base_fare ASC, fr.id ASC
-    ');
-
     $vehicles = [];
     $pickupCity = $pickupZone['city'] ?? null;
     $pickupZoneId = isset($pickupZone['id']) ? (int)$pickupZone['id'] : null;
-    foreach ($rulesStmt->fetchAll() as $rule) {
-        if (!isVehicleEnabledInCity($pdo, $pickupCity, (string)$rule['vehicle_type'], $pickupZoneId)) {
+
+    $catsStmt = $pdo->query('
+        SELECT id, name, slug, description, icon_name, icon_image, capacity, is_coming_soon
+        FROM vehicle_categories
+        WHERE is_active = 1 AND is_coming_soon = 0
+        ORDER BY sort_order ASC, id ASC
+    ');
+    $candidateSlugs = $catsStmt->fetchAll();
+
+    foreach ($candidateSlugs as $cat) {
+        $vSlug = (string)$cat['slug'];
+        if (!isVehicleEnabledInCity($pdo, $pickupCity, $vSlug, $pickupZoneId)) {
             continue;
         }
+        $rule = resolveFareRule($pdo, $vSlug, $pickupCity, $pickupZoneId);
+        if (!$rule) {
+            continue;
+        }
+        $rule['vehicle_name'] = $cat['name'];
+        $rule['vehicle_description'] = $cat['description'] ?? '';
+        $rule['icon_name'] = $cat['icon_name'] ?? 'car';
+        $rule['icon_image'] = $cat['icon_image'] ?? null;
+        $rule['capacity'] = (int)($cat['capacity'] ?? 4);
         $fare = calculateDynamicFare($rule, $distanceKm, $tripScope, $slotInfo);
         $discountAmt = 0.0;
         $promoStatus = null;

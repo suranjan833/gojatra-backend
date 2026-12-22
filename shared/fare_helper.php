@@ -125,6 +125,8 @@ function formatFareRuleRow(array $row): array
     return [
         'id'                     => isset($row['id']) ? (int)$row['id'] : null,
         'vehicle_category_id'    => isset($row['vehicle_category_id']) ? (int)$row['vehicle_category_id'] : null,
+        'city'                   => (string)($row['city'] ?? ''),
+        'zone_id'                => isset($row['zone_id']) ? (int)$row['zone_id'] : 0,
         'vehicle_type'           => $row['vehicle_type'],
         'vehicle_name'           => $row['vehicle_name'] ?? ucfirst((string)$row['vehicle_type']),
         'base_fare'              => (float)$row['base_fare'],
@@ -134,8 +136,151 @@ function formatFareRuleRow(array $row): array
         'evening_rate_per_km'    => (float)$row['evening_rate_per_km'],
         'night_rate_per_km'      => (float)$row['night_rate_per_km'],
         'outstation_rate_per_km' => $row['outstation_rate_per_km'] !== null ? (float)$row['outstation_rate_per_km'] : null,
+        'waiting_charge_per_min' => (float)($row['waiting_charge_per_min'] ?? 0.0),
+        'free_wait_minutes'      => (int)($row['free_wait_minutes'] ?? 3),
+        'max_surge_cap'          => (float)($row['max_surge_cap'] ?? 2.0),
+        'cancellation_fee'       => (float)($row['cancellation_fee'] ?? 0.0),
         'gst_percent'            => (float)$row['gst_percent'],
         'minimum_fare'           => (float)$row['minimum_fare'],
         'is_active'              => (bool)$row['is_active'],
+    ];
+}
+
+function ensureFareSchema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    $cols = [];
+    try {
+        foreach ($pdo->query('SHOW COLUMNS FROM fare_rules')->fetchAll() as $c) {
+            $cols[strtolower((string)$c['Field'])] = true;
+        }
+        $alters = [];
+        if (!isset($cols['city']))                   $alters[] = "ADD COLUMN city VARCHAR(100) NOT NULL DEFAULT '' AFTER id";
+        if (!isset($cols['zone_id']))                $alters[] = "ADD COLUMN zone_id INT NOT NULL DEFAULT 0 AFTER city";
+        if (!isset($cols['waiting_charge_per_min'])) $alters[] = "ADD COLUMN waiting_charge_per_min DECIMAL(8,2) NOT NULL DEFAULT 0.00";
+        if (!isset($cols['free_wait_minutes']))      $alters[] = "ADD COLUMN free_wait_minutes INT NOT NULL DEFAULT 3";
+        if (!isset($cols['max_surge_cap']))          $alters[] = "ADD COLUMN max_surge_cap DECIMAL(4,2) NOT NULL DEFAULT 2.00";
+        if (!isset($cols['cancellation_fee']))       $alters[] = "ADD COLUMN cancellation_fee DECIMAL(8,2) NOT NULL DEFAULT 0.00";
+
+        if (!empty($alters)) {
+            $pdo->exec('ALTER TABLE fare_rules ' . implode(', ', $alters));
+        }
+
+        $idxStmt = $pdo->query('SHOW INDEX FROM fare_rules');
+        $hasComposite = false;
+        $oldUniqueIndexes = [];
+        foreach ($idxStmt->fetchAll() as $idx) {
+            $keyName = (string)$idx['Key_name'];
+            if ($keyName === 'uq_fare_city_zone_vehicle') {
+                $hasComposite = true;
+            } elseif ($keyName !== 'PRIMARY' && (int)$idx['Non_unique'] === 0 && (string)$idx['Column_name'] === 'vehicle_type') {
+                $oldUniqueIndexes[$keyName] = true;
+            }
+        }
+        foreach (array_keys($oldUniqueIndexes) as $oldKey) {
+            try {
+                $pdo->exec("ALTER TABLE fare_rules DROP INDEX `$oldKey`");
+            } catch (Throwable $e) {
+            }
+        }
+        if (!$hasComposite) {
+            try {
+                $pdo->exec('ALTER TABLE fare_rules ADD UNIQUE KEY uq_fare_city_zone_vehicle (city, zone_id, vehicle_type)');
+            } catch (Throwable $e) {
+            }
+        }
+    } catch (Throwable $e) {
+    }
+
+    try {
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS city_dispatch_settings (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                city VARCHAR(100) NOT NULL,
+                pickup_radius_km DECIMAL(4,2) NOT NULL DEFAULT 2.50,
+                request_timeout_sec INT NOT NULL DEFAULT 59,
+                updated_by INT DEFAULT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_dispatch_city (city)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ');
+    } catch (Throwable $e) {
+    }
+}
+
+function resolveFareRule(PDO $pdo, string $vehicleType, ?string $city = null, ?int $zoneId = null): ?array
+{
+    ensureFareSchema($pdo);
+    $slug = strtolower(trim($vehicleType));
+    $cityName = trim((string)$city);
+    $zId = $zoneId !== null ? max(0, $zoneId) : 0;
+
+    $baseSql = '
+        SELECT fr.*, vc.name AS vehicle_name, vc.description AS vehicle_description,
+               vc.icon_name, vc.icon_image, vc.capacity, vc.is_coming_soon
+        FROM fare_rules fr
+        LEFT JOIN vehicle_categories vc ON LOWER(fr.vehicle_type) = LOWER(vc.slug)
+        WHERE LOWER(fr.vehicle_type) = ? AND fr.is_active = 1
+          AND (vc.id IS NULL OR (vc.is_active = 1 AND vc.is_coming_soon = 0))
+    ';
+
+    if ($cityName !== '' && $zId > 0) {
+        $stmt = $pdo->prepare($baseSql . ' AND LOWER(fr.city) = LOWER(?) AND fr.zone_id = ? LIMIT 1');
+        $stmt->execute([$slug, $cityName, $zId]);
+        $row = $stmt->fetch();
+        if ($row) return $row;
+    }
+
+    if ($cityName !== '') {
+        $stmt = $pdo->prepare($baseSql . ' AND LOWER(fr.city) = LOWER(?) AND fr.zone_id = 0 LIMIT 1');
+        $stmt->execute([$slug, $cityName]);
+        $row = $stmt->fetch();
+        if ($row) return $row;
+    }
+
+    $stmt = $pdo->prepare($baseSql . " AND fr.city = '' AND fr.zone_id = 0 LIMIT 1");
+    $stmt->execute([$slug]);
+    $row = $stmt->fetch();
+    if ($row) return $row;
+
+    $fallback = $pdo->prepare($baseSql . ' ORDER BY fr.id ASC LIMIT 1');
+    $fallback->execute([$slug]);
+    return $fallback->fetch() ?: null;
+}
+
+function getCityDispatchSettings(PDO $pdo, ?string $city = null): array
+{
+    ensureFareSchema($pdo);
+    $cityName = trim((string)$city);
+    $radius = 2.5;
+    $timeout = 59;
+
+    if ($cityName !== '') {
+        try {
+            $stmt = $pdo->prepare('SELECT city, pickup_radius_km, request_timeout_sec FROM city_dispatch_settings WHERE LOWER(city) = LOWER(?) LIMIT 1');
+            $stmt->execute([$cityName]);
+            $row = $stmt->fetch();
+            if ($row) {
+                $radius = max(1.5, min(3.0, (float)$row['pickup_radius_km']));
+                $timeout = max(15, min(59, (int)$row['request_timeout_sec']));
+                return [
+                    'city'                => (string)$row['city'],
+                    'pickup_radius_km'    => round($radius, 2),
+                    'request_timeout_sec' => $timeout,
+                ];
+            }
+        } catch (Throwable $e) {
+        }
+    }
+
+    return [
+        'city'                => $cityName !== '' ? $cityName : 'Default',
+        'pickup_radius_km'    => $radius,
+        'request_timeout_sec' => $timeout,
     ];
 }

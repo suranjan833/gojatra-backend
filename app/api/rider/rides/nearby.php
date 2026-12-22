@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -45,9 +46,17 @@ try {
 
     $rides = [];
     foreach ($stmt->fetchAll() as $row) {
+        $pLat = (float)$row['pickup_lat'];
+        $pLng = (float)$row['pickup_lng'];
+        $zone = findContainingZone($pdo, $pLat, $pLng, true);
+        $dispatch = getCityDispatchSettings($pdo, $zone['city'] ?? null);
+
         $pickupKm = ($rLat !== null && $rLng !== null)
-            ? haversineDistanceKm($rLat, $rLng, (float)$row['pickup_lat'], (float)$row['pickup_lng'])
+            ? haversineDistanceKm($rLat, $rLng, $pLat, $pLng)
             : null;
+        if ($pickupKm !== null && $pickupKm > $dispatch['pickup_radius_km']) {
+            continue;
+        }
         $rides[] = [
             'ride_id'          => (int)$row['id'],
             'ride_code'        => $row['ride_code'],
@@ -55,8 +64,8 @@ try {
             'vehicle_type'     => $row['vehicle_type'],
             'customer_name'    => $row['customer_name'],
             'pickup_address'   => $row['pickup_address'],
-            'pickup_lat'       => (float)$row['pickup_lat'],
-            'pickup_lng'       => (float)$row['pickup_lng'],
+            'pickup_lat'       => $pLat,
+            'pickup_lng'       => $pLng,
             'drop_address'     => $row['drop_address'],
             'drop_lat'         => (float)$row['drop_lat'],
             'drop_lng'         => (float)$row['drop_lng'],
@@ -65,6 +74,8 @@ try {
             'estimated_fare'   => (float)$row['estimated_fare'],
             'payment_mode'     => $row['payment_mode'],
             'pickup_away_km'   => $pickupKm,
+            'timeout_seconds'  => $dispatch['request_timeout_sec'],
+            'pickup_radius_km' => $dispatch['pickup_radius_km'],
             'created_at'       => $row['created_at'],
         ];
     }

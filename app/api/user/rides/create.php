@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/rate_limit.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/city_helper.php';
 require_once __DIR__ . '/../../../../shared/maps_helper.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/offer_helper.php';
@@ -47,16 +48,26 @@ $dropLng   = (float)$dLng;
 try {
     assertVehicleAvailable($pdo, $vehicleType);
 
+    $pickupPincode = $input['pickup_pincode'] ?? $input['pincode'] ?? null;
+    if (!isPincodeServiceable($pdo, $pickupPincode)) {
+        sendResponse(false, 'Sorry, GoJatra service is currently disabled in this pincode.', null, 422);
+    }
+
     $pickupZone = findContainingZone($pdo, $pickupLat, $pickupLng, true);
     if ($pickupZone === null) {
         sendResponse(false, 'Sorry, GoJatra service is not available at this pickup location yet.', null, 422);
     }
+    $pickupCity   = $pickupZone['city'] ?? null;
+    $pickupZoneId = isset($pickupZone['id']) ? (int)$pickupZone['id'] : null;
+
+    if (!isVehicleEnabledInCity($pdo, $pickupCity, $vehicleType, $pickupZoneId)) {
+        sendResponse(false, 'Selected vehicle type is currently unavailable in this area.', null, 422);
+    }
+
     $dropZone  = findContainingZone($pdo, $dropLat, $dropLng, true);
     $tripScope = $dropZone !== null ? 'local' : 'outstation';
 
-    $ruleStmt = $pdo->prepare('SELECT * FROM fare_rules WHERE vehicle_type = ? AND is_active = 1 LIMIT 1');
-    $ruleStmt->execute([$vehicleType]);
-    $rule = $ruleStmt->fetch();
+    $rule = resolveFareRule($pdo, $vehicleType, $pickupCity, $pickupZoneId);
     if (!$rule) {
         sendResponse(false, 'Selected vehicle fare rule is not configured.', null, 404);
     }
