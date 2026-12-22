@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../../../shared/zone_helper.php';
 require_once __DIR__ . '/../../../../shared/maps_helper.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/offer_helper.php';
+require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -44,6 +45,8 @@ $dropLat   = (float)$dLat;
 $dropLng   = (float)$dLng;
 
 try {
+    assertVehicleAvailable($pdo, $vehicleType);
+
     $pickupZone = findContainingZone($pdo, $pickupLat, $pickupLng, true);
     if ($pickupZone === null) {
         sendResponse(false, 'Sorry, GoJatra service is not available at this pickup location yet.', null, 422);

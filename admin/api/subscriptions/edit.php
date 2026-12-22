@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/subscription_helper.php';
+require_once __DIR__ . '/../../../shared/vehicle_helper.php';
 
 if (!in_array($_SERVER['REQUEST_METHOD'], ['PUT', 'POST'], true)) {
     sendResponse(false, 'Method not allowed. Use PUT or POST.', null, 405);
@@ -44,6 +45,7 @@ try {
     if (!empty($input['vehicle_type'])) {
         $vehicleType = normalizeVehicleType((string)$input['vehicle_type']);
         if ($vehicleType !== '') {
+            assertVehicleAvailable($pdo, $vehicleType);
             $fields[] = 'vehicle_type = ?';
             $params[] = $vehicleType;
         }

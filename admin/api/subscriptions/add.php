@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/subscription_helper.php';
+require_once __DIR__ . '/../../../shared/vehicle_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -41,6 +42,8 @@ if (!empty($errors)) {
 }
 
 try {
+    assertVehicleAvailable($pdo, $vehicleType);
+
     $planCode = 'SUB-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
     $stmt = $pdo->prepare('

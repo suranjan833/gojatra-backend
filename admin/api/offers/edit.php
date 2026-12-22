@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/offer_helper.php';
+require_once __DIR__ . '/../../../shared/vehicle_helper.php';
 
 if (!in_array($_SERVER['REQUEST_METHOD'], ['PUT', 'POST'], true)) {
     sendResponse(false, 'Method not allowed. Use PUT or POST.', null, 405);
@@ -49,6 +50,9 @@ try {
             $val = trim((string)$input[$col]);
             if ($col === 'title' && $val === '') {
                 sendResponse(false, 'title cannot be empty.', null, 422);
+            }
+            if ($col === 'vehicle_type' && $val !== '' && strtolower($val) !== 'all') {
+                assertVehicleAvailable($pdo, $val);
             }
             $fields[] = $col === 'title' ? 'title = ?' : "$col = NULLIF(?, \"\")";
             $params[] = $col === 'tag' ? strtoupper($val) : $val;

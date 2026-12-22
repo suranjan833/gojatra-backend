@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/incentives_helper.php';
+require_once __DIR__ . '/../../../shared/vehicle_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -50,6 +51,10 @@ if (!empty($errors)) {
 }
 
 try {
+    if ($vehicleType !== '' && $vehicleType !== 'all') {
+        assertVehicleAvailable($pdo, $vehicleType);
+    }
+
     ensureIncentivesTables($pdo);
 
     $code = 'INC-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));

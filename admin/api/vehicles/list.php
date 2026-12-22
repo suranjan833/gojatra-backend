@@ -2,7 +2,7 @@
 /**
  * Admin Fetch Vehicle Categories API
  * Endpoint: GET /admin/api/vehicles/list
- * Optional query params: ?id=1, ?include_inactive=1
+ * Optional query params: ?id=1, ?include_inactive=1, ?exclude_coming_soon=1
  */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';

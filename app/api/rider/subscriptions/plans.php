@@ -25,7 +25,7 @@ try {
 
     $filterVehicle = trim((string)($_GET['vehicle_type'] ?? $riderVehicle));
 
-    $where  = ['sp.status = "active"'];
+    $where  = ['sp.status = "active"', '(vc.id IS NULL OR (vc.is_active = 1 AND vc.is_coming_soon = 0))'];
     $params = [];
 
     if ($filterVehicle !== '' && $filterVehicle !== 'all') {

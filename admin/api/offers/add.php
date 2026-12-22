@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/offer_helper.php';
+require_once __DIR__ . '/../../../shared/vehicle_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -71,6 +72,10 @@ if (!empty($errors)) {
 }
 
 try {
+    if ($vehicleType !== '' && strtolower($vehicleType) !== 'all') {
+        assertVehicleAvailable($pdo, $vehicleType);
+    }
+
     $dup = $pdo->prepare('SELECT id FROM offers_promos WHERE code = ? LIMIT 1');
     $dup->execute([$code]);
     if ($dup->fetch()) {

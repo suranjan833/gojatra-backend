@@ -69,6 +69,9 @@ function fetchVehicleCategories(PDO $pdo, bool $isAdmin, array $query = []): arr
         if (empty($query['include_inactive'])) {
             $where[] = 'is_active = 1';
         }
+        if (!empty($query['exclude_coming_soon'])) {
+            $where[] = 'is_coming_soon = 0';
+        }
     } else {
         $where[] = 'is_active = 1';
         if (!empty($query['exclude_coming_soon'])) {
@@ -86,4 +89,43 @@ function fetchVehicleCategories(PDO $pdo, bool $isAdmin, array $query = []): arr
     $stmt->execute($params);
 
     return array_map('formatVehicleCategory', $stmt->fetchAll());
+}
+
+/**
+ * Block creating/using fares, subscriptions, offers, incentives, or rides
+ * for any vehicle category marked as Coming Soon (or inactive).
+ */
+function assertVehicleAvailable(PDO $pdo, ?string $vehicleType = null, ?int $vehicleCategoryId = null): void
+{
+    $slug = strtolower(trim((string)$vehicleType));
+    if ($vehicleCategoryId === null && ($slug === '' || $slug === 'all')) {
+        return;
+    }
+
+    if ($vehicleCategoryId !== null) {
+        $stmt = $pdo->prepare('SELECT id, name, slug, is_coming_soon, is_active FROM vehicle_categories WHERE id = ? LIMIT 1');
+        $stmt->execute([$vehicleCategoryId]);
+    } else {
+        $stmt = $pdo->prepare('SELECT id, name, slug, is_coming_soon, is_active FROM vehicle_categories WHERE slug = ? LIMIT 1');
+        $stmt->execute([$slug]);
+    }
+
+    $veh = $stmt->fetch();
+    if (!$veh) {
+        return;
+    }
+
+    if ((int)($veh['is_coming_soon'] ?? 0) === 1) {
+        sendResponse(false, "'{$veh['name']}' is marked as Coming Soon and cannot be used yet.", [
+            'vehicle_type'   => $veh['slug'],
+            'is_coming_soon' => true,
+        ], 422);
+    }
+
+    if ((int)($veh['is_active'] ?? 1) === 0) {
+        sendResponse(false, "'{$veh['name']}' is currently inactive.", [
+            'vehicle_type' => $veh['slug'],
+            'is_active'    => false,
+        ], 422);
+    }
 }

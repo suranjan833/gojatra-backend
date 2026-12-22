@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/fare_helper.php';
+require_once __DIR__ . '/../../../shared/vehicle_helper.php';
 
 if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT'], true)) {
     sendResponse(false, 'Method not allowed. Use POST or PUT.', null, 405);
@@ -34,6 +35,8 @@ try {
     $veh = $vStmt->fetch();
     $slug = $veh ? $veh['slug'] : $vehicleType;
     $catId = $veh ? (int)$veh['id'] : null;
+
+    assertVehicleAvailable($pdo, $slug, $catId);
 
     $baseFare     = isset($input['base_fare']) && is_numeric($input['base_fare']) ? (float)$input['base_fare'] : null;
     $baseDistKm   = isset($input['base_distance_km']) && is_numeric($input['base_distance_km']) ? (float)$input['base_distance_km'] : 3.0;
