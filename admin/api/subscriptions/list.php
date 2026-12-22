@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 authenticate($pdo, 'admin');
 
 try {
+    ensureSubscriptionSchema($pdo);
     syncExpiredSubscriptions($pdo);
 
     $where  = [];
@@ -80,13 +81,17 @@ try {
     $totalCount  = (int)$pdo->query('SELECT COUNT(*) FROM subscription_plans')->fetchColumn();
     $vehCount    = (int)$pdo->query('SELECT COUNT(*) FROM vehicle_categories WHERE is_active = 1')->fetchColumn();
 
+    $trialRows = $pdo->query('SELECT * FROM subscription_trial_settings ORDER BY city ASC')->fetchAll();
+    $trialSettings = array_map('formatTrialRow', $trialRows);
+
     sendResponse(true, 'Subscription plans fetched successfully.', [
         'summary' => [
             'active_plans'        => $activeCount,
             'total_plans'         => $totalCount,
             'vehicle_types_count' => $vehCount,
         ],
-        'plans' => $plans,
+        'plans'          => $plans,
+        'trial_settings' => $trialSettings,
     ]);
 } catch (PDOException $e) {
     sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);

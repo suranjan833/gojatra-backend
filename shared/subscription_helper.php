@@ -187,6 +187,7 @@ function formatPlanRow(array $row): array
     return [
         'id'                => (int)$row['id'],
         'plan_code'         => $row['plan_code'],
+        'city'              => (string)($row['city'] ?? ''),
         'vehicle_type'      => $row['vehicle_type'],
         'vehicle_name'      => $row['vehicle_name'] ?? ucwords(str_replace('_', ' ', (string)$row['vehicle_type'])),
         'amount'            => (float)$row['amount'],
@@ -199,6 +200,97 @@ function formatPlanRow(array $row): array
         'subscribers_count' => isset($row['subscribers_count']) ? (int)$row['subscribers_count'] : 0,
         'created_at'        => $row['created_at'],
         'updated_at'        => $row['updated_at'],
+    ];
+}
+
+function ensureSubscriptionSchema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $cityCol = $pdo->query("SHOW COLUMNS FROM subscription_plans LIKE 'city'")->fetch();
+        if (!$cityCol) {
+            $pdo->exec("ALTER TABLE subscription_plans ADD COLUMN city VARCHAR(100) NOT NULL DEFAULT '' AFTER plan_code");
+        }
+        $unitCol = $pdo->query("SHOW COLUMNS FROM subscription_plans LIKE 'duration_unit'")->fetch();
+        if ($unitCol && stripos((string)($unitCol['Type'] ?? ''), 'enum') !== false && stripos((string)$unitCol['Type'], 'hours') === false) {
+            $pdo->exec("ALTER TABLE subscription_plans MODIFY COLUMN duration_unit VARCHAR(20) NOT NULL DEFAULT 'days'");
+        }
+    } catch (Throwable $e) {
+    }
+
+    try {
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS subscription_trial_settings (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                city VARCHAR(100) NOT NULL DEFAULT "",
+                trial_enabled TINYINT(1) NOT NULL DEFAULT 1,
+                trial_start_date DATE NOT NULL,
+                trial_end_date DATE NOT NULL,
+                extension_enabled TINYINT(1) NOT NULL DEFAULT 0,
+                extended_until DATE DEFAULT NULL,
+                updated_by INT DEFAULT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_trial_city (city)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ');
+    } catch (Throwable $e) {
+    }
+}
+
+function formatTrialRow(array $row): array
+{
+    $today = date('Y-m-d');
+    $enabled = (bool)$row['trial_enabled'];
+    $extEnabled = (bool)$row['extension_enabled'];
+    $effectiveEnd = ($extEnabled && !empty($row['extended_until']))
+        ? (string)$row['extended_until']
+        : (string)$row['trial_end_date'];
+    $isActiveNow = $enabled && $today >= (string)$row['trial_start_date'] && $today <= $effectiveEnd;
+
+    return [
+        'city'                => (string)($row['city'] ?? ''),
+        'trial_enabled'       => $enabled,
+        'trial_start_date'    => (string)$row['trial_start_date'],
+        'trial_end_date'      => (string)$row['trial_end_date'],
+        'extension_enabled'   => $extEnabled,
+        'extended_until'      => $row['extended_until'] ? (string)$row['extended_until'] : null,
+        'is_free_trial_active'=> $isActiveNow,
+    ];
+}
+
+function getSubscriptionTrialStatus(PDO $pdo, ?string $city = null): array
+{
+    ensureSubscriptionSchema($pdo);
+    $cityName = trim((string)$city);
+
+    if ($cityName !== '') {
+        $stmt = $pdo->prepare('SELECT * FROM subscription_trial_settings WHERE LOWER(city) = LOWER(?) LIMIT 1');
+        $stmt->execute([$cityName]);
+        $row = $stmt->fetch();
+        if ($row) {
+            return formatTrialRow($row);
+        }
+    }
+
+    $gStmt = $pdo->query("SELECT * FROM subscription_trial_settings WHERE city = '' LIMIT 1");
+    $gRow = $gStmt ? $gStmt->fetch() : false;
+    if ($gRow) {
+        return formatTrialRow($gRow);
+    }
+
+    return [
+        'city'                => $cityName !== '' ? $cityName : 'Default',
+        'trial_enabled'       => true,
+        'trial_start_date'    => date('Y-m-d'),
+        'trial_end_date'      => date('Y-m-d', strtotime('+30 days')),
+        'extension_enabled'   => false,
+        'extended_until'      => null,
+        'is_free_trial_active'=> false,
     ];
 }
 

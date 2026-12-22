@@ -5,15 +5,18 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/fare_helper.php';
 
 $authUser = authenticate($pdo, 'user');
 $userId   = (int)$authUser['user_id'];
 $method   = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
+    ensurePendingDueColumn($pdo);
     $stmt = $pdo->prepare('
         SELECT u.id, u.name, u.email, u.phone, u.role, u.status, u.profile_photo,
-               u.emergency_contact, u.created_at, w.balance AS wallet_balance
+               u.emergency_contact, COALESCE(u.pending_due, 0.00) AS pending_due,
+               u.created_at, w.balance AS wallet_balance
         FROM users u
         LEFT JOIN wallets w ON u.id = w.user_id
         WHERE u.id = ? AND u.role = "user"
@@ -36,6 +39,7 @@ if ($method === 'GET') {
 
     $user['id'] = (int)$user['id'];
     $user['wallet_balance'] = (float)($user['wallet_balance'] ?? 0.00);
+    $user['pending_due'] = (float)($user['pending_due'] ?? 0.00);
     $user['saved_addresses'] = $addrStmt->fetchAll() ?: [];
 
     sendResponse(true, 'User profile retrieved successfully.', $user);

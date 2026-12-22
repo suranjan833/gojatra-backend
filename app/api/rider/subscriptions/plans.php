@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -16,12 +17,21 @@ $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
 
 try {
+    ensureSubscriptionSchema($pdo);
     syncExpiredSubscriptions($pdo);
 
-    $profStmt = $pdo->prepare('SELECT vehicle_type FROM rider_profiles WHERE user_id = ? LIMIT 1');
+    $profStmt = $pdo->prepare('SELECT vehicle_type, current_lat, current_lng FROM rider_profiles WHERE user_id = ? LIMIT 1');
     $profStmt->execute([$riderId]);
     $profile = $profStmt->fetch();
     $riderVehicle = $profile['vehicle_type'] ?? '';
+
+    $city = trim((string)($_GET['city'] ?? ''));
+    if ($city === '' && !empty($profile['current_lat']) && !empty($profile['current_lng'])) {
+        $zone = findContainingZone($pdo, (float)$profile['current_lat'], (float)$profile['current_lng'], true);
+        if ($zone && !empty($zone['city'])) {
+            $city = (string)$zone['city'];
+        }
+    }
 
     $filterVehicle = trim((string)($_GET['vehicle_type'] ?? $riderVehicle));
 
@@ -32,6 +42,12 @@ try {
         $where[]  = 'sp.vehicle_type = ?';
         $params[] = $filterVehicle;
     }
+    if ($city !== '') {
+        $where[]  = "(LOWER(sp.city) = LOWER(?) OR sp.city = '')";
+        $params[] = $city;
+    } else {
+        $where[] = "sp.city = ''";
+    }
 
     $whereSql = 'WHERE ' . implode(' AND ', $where);
     $stmt = $pdo->prepare("
@@ -39,14 +55,17 @@ try {
         FROM subscription_plans sp
         LEFT JOIN vehicle_categories vc ON sp.vehicle_type = vc.slug
         $whereSql
-        ORDER BY sp.amount ASC, sp.id DESC
+        ORDER BY (sp.city != '') DESC, sp.amount ASC, sp.id DESC
     ");
     $stmt->execute($params);
     $plans = array_map('formatPlanRow', $stmt->fetchAll());
 
     $subState = getRiderSubscriptionState($pdo, $riderId);
+    $trialStatus = getSubscriptionTrialStatus($pdo, $city);
 
     sendResponse(true, 'Subscription plans fetched successfully.', [
+        'city'                    => $city ?: 'Default',
+        'trial_status'            => $trialStatus,
         'rider_vehicle_type'      => $riderVehicle ?: null,
         'active_subscription'     => $subState['active_subscription'],
         'queued_subscriptions'    => $subState['queued_subscriptions'],

@@ -46,6 +46,17 @@ $dropLat   = (float)$dLat;
 $dropLng   = (float)$dLng;
 
 try {
+    $pendingDue = getUserPendingDue($pdo, $userId);
+    if ($pendingDue > 0) {
+        $dueText = number_format($pendingDue, 0, '.', '');
+        sendResponse(
+            false,
+            "You have a pending cancellation due of ₹{$dueText}. Please clear your due before booking a new ride.",
+            ['pending_due' => $pendingDue, 'requires_due_payment' => true],
+            422
+        );
+    }
+
     assertVehicleAvailable($pdo, $vehicleType);
 
     $pickupPincode = $input['pickup_pincode'] ?? $input['pincode'] ?? null;

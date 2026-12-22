@@ -17,22 +17,30 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $authAdmin = authenticate($pdo, 'admin');
 $adminId   = (int)$authAdmin['user_id'];
 
-$input       = getJsonInput();
-$vehicleType = normalizeVehicleType((string)($input['vehicle_type'] ?? ''));
-$amount      = $input['amount'] ?? null;
-$days        = (int)($input['days'] ?? $input['duration_days'] ?? $input['duration_value'] ?? 0);
-$status      = strtolower(trim((string)($input['status'] ?? 'active')));
+$input        = getJsonInput();
+$vehicleType  = normalizeVehicleType((string)($input['vehicle_type'] ?? ''));
+$city         = trim((string)($input['city'] ?? ''));
+if (strcasecmp($city, 'Default') === 0 || strcasecmp($city, 'All Cities') === 0) {
+    $city = '';
+}
+$amount       = $input['amount'] ?? null;
+$durationUnit = strtolower(trim((string)($input['duration_unit'] ?? 'days')));
+if (!in_array($durationUnit, ['days', 'hours'], true)) {
+    $durationUnit = 'days';
+}
+$durationValue = (int)($input['duration_value'] ?? $input['days'] ?? $input['duration_days'] ?? $input['hours'] ?? 0);
+$status        = strtolower(trim((string)($input['status'] ?? 'active')));
 
 $errors = [];
 
 if ($vehicleType === '') {
-    $errors['vehicle_type'][] = 'vehicle_type is required (e.g., bike, auto, sedan, ac_sedan, prime).';
+    $errors['vehicle_type'][] = 'vehicle_type is required (e.g., go_bike, go_cab, intercity_cab).';
 }
 if (!is_numeric($amount) || (float)$amount <= 0) {
     $errors['amount'][] = 'Valid positive subscription amount is required.';
 }
-if ($days <= 0) {
-    $errors['days'][] = 'Positive days (e.g., 1 for 24 hours, 7 for 7 days) is required.';
+if ($durationValue <= 0) {
+    $errors['days'][] = 'Positive duration (days or hours) is required.';
 }
 if (!in_array($status, ['active', 'inactive'], true)) {
     $errors['status'][] = 'status must be active or inactive.';
@@ -42,21 +50,25 @@ if (!empty($errors)) {
 }
 
 try {
+    ensureSubscriptionSchema($pdo);
     assertVehicleAvailable($pdo, $vehicleType);
 
-    $planCode = 'SUB-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    $planCode     = 'SUB-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    $durationDays = normalizeDurationDays($durationValue, $durationUnit);
 
     $stmt = $pdo->prepare('
         INSERT INTO subscription_plans
-        (plan_code, vehicle_type, amount, duration_value, duration_unit, duration_days, status, created_by)
-        VALUES (?, ?, ?, ?, "days", ?, ?, ?)
+        (plan_code, city, vehicle_type, amount, duration_value, duration_unit, duration_days, status, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ');
     $stmt->execute([
         $planCode,
+        $city,
         $vehicleType,
         (float)$amount,
-        $days,
-        $days,
+        $durationValue,
+        $durationUnit,
+        $durationDays,
         $status,
         $adminId,
     ]);

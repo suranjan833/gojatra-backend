@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -30,7 +31,15 @@ if ($method === 'GET') {
         sendResponse(false, 'Rider not found.', null, 404);
     }
 
-    $isOnline = ($subState['has_active_subscription'] || $subState['has_ongoing_ride'])
+    $riderCity = '';
+    if (!empty($rider['current_lat']) && !empty($rider['current_lng'])) {
+        $z = findContainingZone($pdo, (float)$rider['current_lat'], (float)$rider['current_lng'], true);
+        if ($z && !empty($z['city'])) $riderCity = (string)$z['city'];
+    }
+    $trialStatus = getSubscriptionTrialStatus($pdo, $riderCity);
+    $hasEffectiveAccess = $subState['has_active_subscription'] || !empty($trialStatus['is_free_trial_active']);
+
+    $isOnline = ($hasEffectiveAccess || $subState['has_ongoing_ride'])
         ? (bool)$rider['is_online']
         : false;
 
@@ -41,8 +50,10 @@ if ($method === 'GET') {
         'account_status'          => $rider['account_status'],
         'current_lat'             => $rider['current_lat'] !== null ? (float)$rider['current_lat'] : null,
         'current_lng'             => $rider['current_lng'] !== null ? (float)$rider['current_lng'] : null,
-        'has_active_subscription' => $subState['has_active_subscription'],
-        'subscription_status'     => $subState['subscription_status'],
+        'has_active_subscription' => $hasEffectiveAccess,
+        'is_free_trial_active'    => !empty($trialStatus['is_free_trial_active']),
+        'trial_status'            => $trialStatus,
+        'subscription_status'     => !empty($trialStatus['is_free_trial_active']) && !$subState['has_active_subscription'] ? 'free_trial' : $subState['subscription_status'],
         'active_subscription'     => $subState['active_subscription'],
         'queued_subscriptions'    => $subState['queued_subscriptions'],
         'queued_count'            => $subState['queued_count'],
@@ -70,7 +81,7 @@ if ($method === 'POST') {
     $lng        = isset($input['lng']) && is_numeric($input['lng']) ? (float)$input['lng'] : null;
 
     $stmt = $pdo->prepare('
-        SELECT u.status, rp.kyc_status, rp.is_verified
+        SELECT u.status, rp.kyc_status, rp.is_verified, rp.current_lat, rp.current_lng
         FROM users u
         LEFT JOIN rider_profiles rp ON u.id = rp.user_id
         WHERE u.id = ? AND u.role = "rider"
@@ -90,8 +101,17 @@ if ($method === 'POST') {
     }
 
     $subState = getRiderSubscriptionState($pdo, $riderId);
+    $checkLat = $lat ?? ($rider['current_lat'] !== null ? (float)$rider['current_lat'] : null);
+    $checkLng = $lng ?? ($rider['current_lng'] !== null ? (float)$rider['current_lng'] : null);
+    $riderCity = '';
+    if ($checkLat !== null && $checkLng !== null) {
+        $z = findContainingZone($pdo, $checkLat, $checkLng, true);
+        if ($z && !empty($z['city'])) $riderCity = (string)$z['city'];
+    }
+    $trialStatus = getSubscriptionTrialStatus($pdo, $riderCity);
+    $hasEffectiveAccess = $subState['has_active_subscription'] || !empty($trialStatus['is_free_trial_active']);
 
-    if ($wantOnline && !$subState['has_active_subscription']) {
+    if ($wantOnline && !$hasEffectiveAccess) {
         $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ?')->execute([$riderId]);
         $msg = $subState['subscription_status'] === 'expired'
             ? 'Your subscription has expired. Please recharge to go online and receive bookings.'

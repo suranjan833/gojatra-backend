@@ -32,6 +32,8 @@ if (!empty($errors)) {
 }
 
 try {
+    ensureSubscriptionSchema($pdo);
+
     $existingStmt = $pdo->prepare('SELECT * FROM subscription_plans WHERE id = ? LIMIT 1');
     $existingStmt->execute([$id]);
     $existing = $existingStmt->fetch();
@@ -41,6 +43,13 @@ try {
 
     $fields = [];
     $params = [];
+
+    if (isset($input['city'])) {
+        $c = trim((string)$input['city']);
+        if (strcasecmp($c, 'Default') === 0 || strcasecmp($c, 'All Cities') === 0) $c = '';
+        $fields[] = 'city = ?';
+        $params[] = $c;
+    }
 
     if (!empty($input['vehicle_type'])) {
         $vehicleType = normalizeVehicleType((string)$input['vehicle_type']);
@@ -56,16 +65,21 @@ try {
         $params[] = (float)$input['amount'];
     }
 
-    if (isset($input['days']) || isset($input['duration_days']) || isset($input['duration_value'])) {
-        $days = (int)($input['days'] ?? $input['duration_days'] ?? $input['duration_value'] ?? 0);
-        if ($days <= 0) {
-            sendResponse(false, 'days must be a positive integer.', null, 422);
+    if (isset($input['days']) || isset($input['duration_days']) || isset($input['duration_value']) || isset($input['hours'])) {
+        $unit = strtolower(trim((string)($input['duration_unit'] ?? $existing['duration_unit'] ?? 'days')));
+        if (!in_array($unit, ['days', 'hours'], true)) {
+            $unit = 'days';
+        }
+        $val = (int)($input['duration_value'] ?? $input['days'] ?? $input['duration_days'] ?? $input['hours'] ?? 0);
+        if ($val <= 0) {
+            sendResponse(false, 'duration value must be a positive integer.', null, 422);
         }
         $fields[] = 'duration_value = ?';
-        $params[] = $days;
-        $fields[] = 'duration_unit = "days"';
+        $params[] = $val;
+        $fields[] = 'duration_unit = ?';
+        $params[] = $unit;
         $fields[] = 'duration_days = ?';
-        $params[] = $days;
+        $params[] = normalizeDurationDays($val, $unit);
     }
 
     if (isset($input['status'])) {

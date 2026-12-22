@@ -284,3 +284,32 @@ function getCityDispatchSettings(PDO $pdo, ?string $city = null): array
         'request_timeout_sec' => $timeout,
     ];
 }
+
+function ensurePendingDueColumn(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM users LIKE 'pending_due'")->fetch();
+        if (!$col) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN pending_due DECIMAL(10,2) NOT NULL DEFAULT 0.00');
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+function getUserPendingDue(PDO $pdo, int $userId): float
+{
+    ensurePendingDueColumn($pdo);
+    try {
+        $stmt = $pdo->prepare('SELECT pending_due FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$userId]);
+        return max(0.0, (float)($stmt->fetchColumn() ?: 0));
+    } catch (Throwable $e) {
+        return 0.0;
+    }
+}
