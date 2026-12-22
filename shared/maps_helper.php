@@ -61,14 +61,47 @@ function mapsCacheSet(PDO $pdo, string $cacheKey, string $type, array $payload, 
     }
 }
 
-function googleMapsHttpGet(string $url): array
+function googleMapsHttpGet(string $url, array $headers = []): array
 {
     $ch = curl_init($url);
-    curl_setopt_array($ch, [
+    $opts = [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT        => 10,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_SSL_VERIFYPEER => true,
+    ];
+    if (!empty($headers)) {
+        $opts[CURLOPT_HTTPHEADER] = $headers;
+    }
+    curl_setopt_array($ch, $opts);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($raw === false || $code >= 500) {
+        return ['status' => 'HTTP_ERROR', 'error_message' => $err ?: "HTTP $code", '_http_code' => $code];
+    }
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        return ['status' => 'INVALID_JSON', '_http_code' => $code];
+    }
+    $decoded['_http_code'] = $code;
+    return $decoded;
+}
+
+function googleMapsHttpPost(string $url, array $payload, array $headers = []): array
+{
+    $ch = curl_init($url);
+    $allHeaders = array_merge(['Content-Type: application/json'], $headers);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_TIMEOUT        => 10,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_HTTPHEADER     => $allHeaders,
+        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
     ]);
     $raw = curl_exec($ch);
     $err = curl_error($ch);
@@ -76,10 +109,60 @@ function googleMapsHttpGet(string $url): array
     curl_close($ch);
 
     if ($raw === false || $code >= 500) {
-        return ['status' => 'HTTP_ERROR', 'error_message' => $err ?: "HTTP $code"];
+        return ['status' => 'HTTP_ERROR', 'error_message' => $err ?: "HTTP $code", '_http_code' => $code];
     }
     $decoded = json_decode($raw, true);
-    return is_array($decoded) ? $decoded : ['status' => 'INVALID_JSON'];
+    if (!is_array($decoded)) {
+        return ['status' => 'INVALID_JSON', '_http_code' => $code];
+    }
+    $decoded['_http_code'] = $code;
+    return $decoded;
+}
+
+function computeGoogleRoute(array $cfg, float $pLat, float $pLng, float $dLat, float $dLng): array
+{
+    $payload = [
+        'origin'      => ['location' => ['latLng' => ['latitude' => $pLat, 'longitude' => $pLng]]],
+        'destination' => ['location' => ['latLng' => ['latitude' => $dLat, 'longitude' => $dLng]]],
+        'travelMode'  => 'DRIVE',
+    ];
+
+    $res = googleMapsHttpPost(
+        'https://routes.googleapis.com/directions/v2:computeRoutes',
+        $payload,
+        [
+            'X-Goog-Api-Key: ' . $cfg['api_key'],
+            'X-Goog-FieldMask: routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline',
+        ]
+    );
+
+    if (!empty($res['error']) || empty($res['routes'][0])) {
+        $errMsg = $res['error']['message'] ?? $res['error_message'] ?? 'No route found.';
+        return ['ok' => false, 'error' => $errMsg, 'status' => $res['error']['status'] ?? ($res['status'] ?? 'ROUTE_ERROR')];
+    }
+
+    $r       = $res['routes'][0];
+    $distM   = (int)($r['distanceMeters'] ?? 0);
+    $durStr  = (string)($r['duration'] ?? '0s');
+    $durSec  = (int)rtrim($durStr, 's');
+    $encoded = (string)($r['polyline']['encodedPolyline'] ?? '');
+
+    $distKm = round($distM / 1000, 2);
+    $durMin = max(1, (int)ceil($durSec / 60));
+
+    return [
+        'ok'               => true,
+        'distance_meters'  => $distM,
+        'distance_km'      => $distKm,
+        'distance_text'    => $distKm . ' km',
+        'duration_seconds' => $durSec,
+        'duration_minutes' => $durMin,
+        'duration_text'    => $durMin . ' mins',
+        'start_address'    => '',
+        'end_address'      => '',
+        'polyline'         => $encoded,
+        'points'           => $encoded !== '' ? decodeGooglePolyline($encoded) : [],
+    ];
 }
 
 function decodeGooglePolyline(string $encoded): array

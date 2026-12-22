@@ -1,6 +1,6 @@
 <?php
 /**
- * User App: Secure Google Place Details + Service Zone Check
+ * User App: Secure Google Place Details + Service Zone Check (Places API New)
  * Endpoint: GET /app/api/user/maps/place_details?place_id=...&sessiontoken=...
  */
 
@@ -24,36 +24,37 @@ if ($placeId === '' || strlen($placeId) > 200) {
 }
 
 $cfg = requireGoogleMapsApiKey();
-$cacheKey = hash('sha256', "pd|$placeId");
+$cacheKey = hash('sha256', "pd_v1|$placeId");
 $place = mapsCacheGet($pdo, $cacheKey);
 $cached = true;
 
 if ($place === null) {
     $cached = false;
-    $params = [
-        'place_id' => $placeId,
-        'fields'   => 'place_id,name,formatted_address,geometry/location',
-        'key'      => $cfg['api_key'],
-    ];
+    $url = 'https://places.googleapis.com/v1/places/' . rawurlencode($placeId);
     if ($sessionToken !== '') {
-        $params['sessiontoken'] = $sessionToken;
+        $url .= '?sessionToken=' . urlencode($sessionToken);
     }
 
-    $res = googleMapsHttpGet('https://maps.googleapis.com/maps/api/place/details/json?' . http_build_query($params));
-    $status = $res['status'] ?? 'UNKNOWN_ERROR';
-    if ($status !== 'OK' || empty($res['result']['geometry']['location'])) {
-        sendResponse(false, 'Google Place Details error: ' . ($res['error_message'] ?? $status), ['google_status' => $status], 502);
+    $res = googleMapsHttpGet($url, [
+        'X-Goog-Api-Key: ' . $cfg['api_key'],
+        'X-Goog-FieldMask: id,displayName,formattedAddress,location',
+    ]);
+
+    if (!empty($res['error']) || empty($res['location'])) {
+        $errMsg = $res['error']['message'] ?? $res['error_message'] ?? ($res['status'] ?? 'Place not found');
+        sendResponse(false, 'Google Place Details error: ' . $errMsg, [
+            'google_status' => $res['error']['status'] ?? ($res['status'] ?? 'ERROR'),
+        ], 502);
     }
 
-    $r = $res['result'];
     $place = [
-        'place_id'          => $r['place_id'] ?? $placeId,
-        'name'              => $r['name'] ?? '',
-        'formatted_address' => $r['formatted_address'] ?? '',
-        'lat'               => (float)$r['geometry']['location']['lat'],
-        'lng'               => (float)$r['geometry']['location']['lng'],
+        'place_id'          => (string)($res['id'] ?? $placeId),
+        'name'              => (string)($res['displayName']['text'] ?? ''),
+        'formatted_address' => (string)($res['formattedAddress'] ?? ''),
+        'lat'               => (float)$res['location']['latitude'],
+        'lng'               => (float)$res['location']['longitude'],
     ];
-    mapsCacheSet($pdo, $cacheKey, 'place_details', $place, (int)($cfg['cache_ttl_sec']['place_details'] ?? 86400));
+    mapsCacheSet($pdo, $cacheKey, 'place_details', $place, (int)($cfg['cache_ttl_sec']['place_details'] ?? 2592000));
 }
 
 $zone = findContainingZone($pdo, (float)$place['lat'], (float)$place['lng'], true);

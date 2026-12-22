@@ -10,9 +10,9 @@ return [
     'country'       => 'in',
     'language'      => 'en',
     'cache_ttl_sec' => [
-        'autocomplete'  => 300,     // 5 min
-        'place_details' => 86400,   // 24 hours
-        'geocode'       => 86400,   // 24 hours
-        'directions'    => 300,     // 5 min
+        'autocomplete'  => 1800,     // 30 min
+        'place_details' => 2592000,  // 30 days
+        'geocode'       => 2592000,  // 30 days
+        'directions'    => 1800,     // 30 min
     ],
 ];

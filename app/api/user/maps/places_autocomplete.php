@@ -1,6 +1,6 @@
 <?php
 /**
- * User App: Secure Google Places Autocomplete Proxy
+ * User App: Secure Google Places Autocomplete Proxy (Places API New)
  * Endpoint: GET /app/api/user/maps/places_autocomplete?input=salt+lake&lat=22.57&lng=88.36&sessiontoken=uuid
  */
 
@@ -26,48 +26,61 @@ if (mb_strlen($query) < 3 || mb_strlen($query) > 120) {
 }
 
 $cfg = requireGoogleMapsApiKey();
-$country = $cfg['country'] ?? 'in';
+$country = strtoupper((string)($cfg['country'] ?? 'IN'));
 $language = $cfg['language'] ?? 'en';
 
-$cacheKey = hash('sha256', "ac|$country|$language|" . mb_strtolower($query) . "|$lat|$lng");
+$cacheKey = hash('sha256', "ac_v1|$country|$language|" . mb_strtolower($query) . "|$lat|$lng");
 $cached = mapsCacheGet($pdo, $cacheKey);
 if ($cached !== null) {
     sendResponse(true, 'Places fetched successfully (cached).', ['predictions' => $cached, 'cached' => true]);
 }
 
-$params = [
-    'input'      => $query,
-    'key'        => $cfg['api_key'],
-    'language'   => $language,
-    'components' => "country:$country",
+$payload = [
+    'input'               => $query,
+    'languageCode'        => $language,
+    'includedRegionCodes' => [$country],
 ];
 if ($lat !== null && $lng !== null) {
-    $params['location'] = "$lat,$lng";
-    $params['radius']   = 50000;
+    $payload['locationBias'] = [
+        'circle' => [
+            'center' => ['latitude' => $lat, 'longitude' => $lng],
+            'radius' => 50000.0,
+        ],
+    ];
 }
 if ($sessionToken !== '') {
-    $params['sessiontoken'] = $sessionToken;
+    $payload['sessionToken'] = $sessionToken;
 }
 
-$res = googleMapsHttpGet('https://maps.googleapis.com/maps/api/place/autocomplete/json?' . http_build_query($params));
-$status = $res['status'] ?? 'UNKNOWN_ERROR';
+$res = googleMapsHttpPost(
+    'https://places.googleapis.com/v1/places:autocomplete',
+    $payload,
+    ['X-Goog-Api-Key: ' . $cfg['api_key']]
+);
 
-if (!in_array($status, ['OK', 'ZERO_RESULTS'], true)) {
-    sendResponse(false, 'Google Places error: ' . ($res['error_message'] ?? $status), ['google_status' => $status], 502);
+if (!empty($res['error'])) {
+    sendResponse(false, 'Google Places error: ' . ($res['error']['message'] ?? 'Request failed'), [
+        'google_status' => $res['error']['status'] ?? 'ERROR',
+    ], 502);
 }
 
 $predictions = [];
-foreach ($res['predictions'] ?? [] as $p) {
-    $fmt = $p['structured_formatting'] ?? [];
+foreach ($res['suggestions'] ?? [] as $s) {
+    $p = $s['placePrediction'] ?? null;
+    if (!is_array($p)) {
+        continue;
+    }
+    $fullText = (string)($p['text']['text'] ?? '');
+    $fmt      = $p['structuredFormat'] ?? [];
     $predictions[] = [
-        'place_id'       => $p['place_id'] ?? '',
-        'description'    => $p['description'] ?? '',
-        'main_text'      => $fmt['main_text'] ?? ($p['description'] ?? ''),
-        'secondary_text' => $fmt['secondary_text'] ?? '',
+        'place_id'       => (string)($p['placeId'] ?? ''),
+        'description'    => $fullText,
+        'main_text'      => (string)($fmt['mainText']['text'] ?? $fullText),
+        'secondary_text' => (string)($fmt['secondaryText']['text'] ?? ''),
     ];
 }
 
-$ttl = (int)($cfg['cache_ttl_sec']['autocomplete'] ?? 300);
+$ttl = (int)($cfg['cache_ttl_sec']['autocomplete'] ?? 1800);
 mapsCacheSet($pdo, $cacheKey, 'autocomplete', $predictions, $ttl);
 
 sendResponse(true, 'Places fetched successfully.', ['predictions' => $predictions, 'cached' => false]);

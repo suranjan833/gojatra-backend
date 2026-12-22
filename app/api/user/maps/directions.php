@@ -47,37 +47,15 @@ $cached = true;
 
 if ($route === null) {
     $cached = false;
-    $params = [
-        'origin'      => "$pickupLat,$pickupLng",
-        'destination' => "$dropLat,$dropLng",
-        'mode'        => 'driving',
-        'key'         => $cfg['api_key'],
-    ];
-
-    $res = googleMapsHttpGet('https://maps.googleapis.com/maps/api/directions/json?' . http_build_query($params));
-    $status = $res['status'] ?? 'UNKNOWN_ERROR';
-    if ($status !== 'OK' || empty($res['routes'][0]['legs'][0])) {
-        sendResponse(false, 'Google Directions error: ' . ($res['error_message'] ?? $status), ['google_status' => $status], 502);
+    $routeRes = computeGoogleRoute($cfg, $pickupLat, $pickupLng, $dropLat, $dropLng);
+    if (empty($routeRes['ok'])) {
+        sendResponse(false, 'Google Directions error: ' . ($routeRes['error'] ?? 'Route failed'), [
+            'google_status' => $routeRes['status'] ?? 'ROUTE_ERROR',
+        ], 502);
     }
-
-    $leg      = $res['routes'][0]['legs'][0];
-    $encoded  = (string)($res['routes'][0]['overview_polyline']['points'] ?? '');
-    $distM    = (int)($leg['distance']['value'] ?? 0);
-    $durSec   = (int)($leg['duration']['value'] ?? 0);
-
-    $route = [
-        'distance_meters'  => $distM,
-        'distance_km'      => round($distM / 1000, 2),
-        'distance_text'    => $leg['distance']['text'] ?? '',
-        'duration_seconds' => $durSec,
-        'duration_minutes' => max(1, (int)ceil($durSec / 60)),
-        'duration_text'    => $leg['duration']['text'] ?? '',
-        'start_address'    => $leg['start_address'] ?? '',
-        'end_address'      => $leg['end_address'] ?? '',
-        'polyline'         => $encoded,
-        'points'           => $encoded !== '' ? decodeGooglePolyline($encoded) : [],
-    ];
-    mapsCacheSet($pdo, $cacheKey, 'directions', $route, (int)($cfg['cache_ttl_sec']['directions'] ?? 300));
+    unset($routeRes['ok']);
+    $route = $routeRes;
+    mapsCacheSet($pdo, $cacheKey, 'directions', $route, (int)($cfg['cache_ttl_sec']['directions'] ?? 1800));
 }
 
 $route['trip_scope']  = $tripScope;

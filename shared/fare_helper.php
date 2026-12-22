@@ -35,35 +35,25 @@ function getRouteDistanceAndDuration(
     float $dLng
 ): array {
     $cfg = function_exists('getGoogleMapsConfig') ? getGoogleMapsConfig() : ['api_key' => ''];
-    if (!empty($cfg['api_key']) && function_exists('googleMapsHttpGet')) {
+    if (!empty($cfg['api_key']) && function_exists('computeGoogleRoute')) {
         $cacheKey = hash('sha256', sprintf('dir|%.4f,%.4f|%.4f,%.4f', $pLat, $pLng, $dLat, $dLng));
         $cached = mapsCacheGet($pdo, $cacheKey);
         if ($cached !== null) {
             $cached['source'] = 'google_directions_cached';
             return $cached;
         }
-        $url = 'https://maps.googleapis.com/maps/api/directions/json?' . http_build_query([
-            'origin'      => "$pLat,$pLng",
-            'destination' => "$dLat,$dLng",
-            'mode'        => 'driving',
-            'key'         => $cfg['api_key'],
-        ]);
-        $res = googleMapsHttpGet($url);
-        if (($res['status'] ?? '') === 'OK' && !empty($res['routes'][0]['legs'][0])) {
-            $leg = $res['routes'][0]['legs'][0];
-            $encoded = (string)($res['routes'][0]['overview_polyline']['points'] ?? '');
-            $distM = (int)($leg['distance']['value'] ?? 0);
-            $durSec = (int)($leg['duration']['value'] ?? 0);
+        $routeRes = computeGoogleRoute($cfg, $pLat, $pLng, $dLat, $dLng);
+        if (!empty($routeRes['ok'])) {
             $route = [
-                'distance_km'      => round($distM / 1000, 2),
-                'duration_minutes' => max(1, (int)ceil($durSec / 60)),
-                'distance_text'    => $leg['distance']['text'] ?? '',
-                'duration_text'    => $leg['duration']['text'] ?? '',
-                'polyline'         => $encoded,
-                'points'           => $encoded !== '' ? decodeGooglePolyline($encoded) : [],
-                'source'           => 'google_directions',
+                'distance_km'      => $routeRes['distance_km'],
+                'duration_minutes' => $routeRes['duration_minutes'],
+                'distance_text'    => $routeRes['distance_text'],
+                'duration_text'    => $routeRes['duration_text'],
+                'polyline'         => $routeRes['polyline'],
+                'points'           => $routeRes['points'],
+                'source'           => 'google_routes_v2',
             ];
-            mapsCacheSet($pdo, $cacheKey, 'directions', $route, (int)($cfg['cache_ttl_sec']['directions'] ?? 300));
+            mapsCacheSet($pdo, $cacheKey, 'directions', $route, (int)($cfg['cache_ttl_sec']['directions'] ?? 1800));
             return $route;
         }
     }
