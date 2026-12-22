@@ -20,29 +20,25 @@ if ($id <= 0) {
 }
 
 $rules = [];
-if (isset($input['name']))        $rules['name']        = 'required|min:2';
-if (isset($input['description'])) $rules['description'] = 'required|min:5';
+if (isset($input['name'])) $rules['name'] = 'required|min:2';
 $errors = !empty($rules) ? validateFields($input, $rules) : [];
-
-if ((isset($input['icon']) || isset($input['icon_url']) || isset($input['icon_name']))
-    && trim((string)($input['icon'] ?? $input['icon_url'] ?? $input['icon_name'])) === ''
-    && empty($_FILES['icon']['tmp_name']) && empty($_FILES['image']['tmp_name'])) {
-    $errors['icon'][] = 'The icon field cannot be empty.';
-}
 
 if (!empty($errors)) {
     sendResponse(false, 'Validation failed.', null, 422, $errors);
 }
 
+ensureVehicleCategoryColumns($pdo);
+
 $fields = [];
 $params = [];
 
-$stringCols = ['name', 'description'];
-foreach ($stringCols as $col) {
-    if (isset($input[$col])) {
-        $fields[] = "$col = ?";
-        $params[] = trim((string)$input[$col]);
-    }
+if (isset($input['name'])) {
+    $fields[] = 'name = ?';
+    $params[] = trim((string)$input['name']);
+}
+if (isset($input['description'])) {
+    $fields[] = 'description = ?';
+    $params[] = trim((string)$input['description']);
 }
 
 $uploadedIcon = $_FILES['icon'] ?? $_FILES['image'] ?? $_FILES['icon_image'] ?? null;
@@ -77,7 +73,7 @@ $boolCols = ['is_coming_soon', 'is_active'];
 foreach ($boolCols as $col) {
     if (isset($input[$col])) {
         $fields[] = "$col = ?";
-        $params[] = (int)(bool)$input[$col];
+        $params[] = (int)filter_var($input[$col], FILTER_VALIDATE_BOOLEAN);
     }
 }
 

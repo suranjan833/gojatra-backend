@@ -129,3 +129,114 @@ function assertVehicleAvailable(PDO $pdo, ?string $vehicleType = null, ?int $veh
         ], 422);
     }
 }
+
+function ensureVehicleCategoryColumns(PDO $pdo): void
+{
+    try {
+        $descCol = $pdo->query("SHOW COLUMNS FROM vehicle_categories LIKE 'description'")->fetch();
+        if (!$descCol) {
+            $pdo->exec('ALTER TABLE vehicle_categories ADD COLUMN description VARCHAR(255) DEFAULT NULL AFTER slug');
+        }
+        $iconCol = $pdo->query("SHOW COLUMNS FROM vehicle_categories LIKE 'icon_name'")->fetch();
+        if (!$iconCol) {
+            $pdo->exec("ALTER TABLE vehicle_categories ADD COLUMN icon_name VARCHAR(120) DEFAULT 'car'");
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+function ensureCityVehicleFlagsTable(PDO $pdo): void
+{
+    $pdo->exec('
+        CREATE TABLE IF NOT EXISTS city_vehicle_flags (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            city VARCHAR(100) NOT NULL,
+            zone_id INT NOT NULL DEFAULT 0,
+            vehicle_slug VARCHAR(60) NOT NULL,
+            is_enabled TINYINT(1) NOT NULL DEFAULT 1,
+            updated_by INT DEFAULT NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_city_zone_vehicle (city, zone_id, vehicle_slug)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ');
+
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM city_vehicle_flags LIKE 'zone_id'")->fetch();
+        if (!$col) {
+            $pdo->exec('ALTER TABLE city_vehicle_flags ADD COLUMN zone_id INT NOT NULL DEFAULT 0 AFTER city');
+            try {
+                $pdo->exec('ALTER TABLE city_vehicle_flags DROP INDEX uq_city_vehicle');
+            } catch (Throwable $e) {
+            }
+            $pdo->exec('ALTER TABLE city_vehicle_flags ADD UNIQUE KEY uq_city_zone_vehicle (city, zone_id, vehicle_slug)');
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+function isBikeSlug(string $slug): bool
+{
+    $s = strtolower(trim($slug));
+    return in_array($s, ['bike', 'go_bike', 'go-bike'], true);
+}
+
+function isVehicleEnabledInCity(PDO $pdo, ?string $city, string $slug, ?int $zoneId = null): bool
+{
+    $cityName = trim((string)$city);
+    $vSlug = strtolower(trim($slug));
+    if ($vSlug === '') {
+        return true;
+    }
+
+    try {
+        $catStmt = $pdo->prepare('SELECT is_active, is_coming_soon FROM vehicle_categories WHERE LOWER(slug) = LOWER(?) LIMIT 1');
+        $catStmt->execute([$vSlug]);
+        $cat = $catStmt->fetch();
+        if ($cat && ((int)($cat['is_coming_soon'] ?? 0) === 1 || (int)($cat['is_active'] ?? 1) === 0)) {
+            return false;
+        }
+    } catch (Throwable $e) {
+    }
+
+    if ($cityName === '') {
+        return true;
+    }
+
+    try {
+        ensureCityVehicleFlagsTable($pdo);
+        if ($zoneId !== null && $zoneId > 0) {
+            $zStmt = $pdo->prepare('
+                SELECT is_enabled
+                FROM city_vehicle_flags
+                WHERE LOWER(city) = LOWER(?) AND zone_id = ? AND LOWER(vehicle_slug) = LOWER(?)
+                LIMIT 1
+            ');
+            $zStmt->execute([$cityName, $zoneId, $vSlug]);
+            $zRow = $zStmt->fetch();
+            if ($zRow) {
+                return (bool)$zRow['is_enabled'];
+            }
+        }
+
+        $stmt = $pdo->prepare('
+            SELECT is_enabled
+            FROM city_vehicle_flags
+            WHERE LOWER(city) = LOWER(?) AND zone_id = 0 AND LOWER(vehicle_slug) = LOWER(?)
+            LIMIT 1
+        ');
+        $stmt->execute([$cityName, $vSlug]);
+        $row = $stmt->fetch();
+        if ($row) {
+            return (bool)$row['is_enabled'];
+        }
+    } catch (Throwable $e) {
+        return true;
+    }
+
+    // Special Phase-1 Launch Rule: Nadia is Bike-Only unless explicitly enabled in admin.
+    if (strtolower($cityName) === 'nadia') {
+        return isBikeSlug($vSlug);
+    }
+
+    return true;
+}

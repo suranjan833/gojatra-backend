@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/city_helper.php';
 require_once __DIR__ . '/../../../../shared/rate_limit.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -27,6 +28,14 @@ if (!is_numeric($pLat) || !is_numeric($pLng)) {
 }
 
 try {
+    $pickupPincode = $input['pickup_pincode'] ?? $input['pincode'] ?? null;
+    if (!isPincodeServiceable($pdo, $pickupPincode)) {
+        sendResponse(true, 'Service is currently unavailable in this pincode.', [
+            'service_available' => false,
+            'pincode_blocked'   => true,
+        ]);
+    }
+
     $pickupZone = findContainingZone($pdo, (float)$pLat, (float)$pLng, true);
     $dropZone = (is_numeric($dLat) && is_numeric($dLng))
         ? findContainingZone($pdo, (float)$dLat, (float)$dLng, true)

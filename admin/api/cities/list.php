@@ -2,6 +2,7 @@
 /**
  * Admin Fetch Cities API
  * Endpoint: GET /admin/api/cities/list
+ * Optional: ?active_only=1
  */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
@@ -16,7 +17,11 @@ authenticate($pdo, 'admin');
 try {
     ensureCitiesTable($pdo);
 
-    $stmt = $pdo->query('SELECT * FROM cities WHERE is_active = 1 ORDER BY id ASC');
+    $activeOnly = !empty($_GET['active_only']);
+    $sql = $activeOnly
+        ? 'SELECT * FROM cities WHERE is_active = 1 ORDER BY id ASC'
+        : 'SELECT * FROM cities ORDER BY id ASC';
+    $stmt = $pdo->query($sql);
     $cities = array_map('formatCityRow', $stmt->fetchAll());
 
     sendResponse(true, 'Cities fetched successfully.', [

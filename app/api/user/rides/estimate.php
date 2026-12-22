@@ -8,6 +8,8 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/rate_limit.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/city_helper.php';
+require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
 require_once __DIR__ . '/../../../../shared/maps_helper.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/offer_helper.php';
@@ -37,6 +39,11 @@ $dropLat   = (float)$dLat;
 $dropLng   = (float)$dLng;
 
 try {
+    $pickupPincode = $input['pickup_pincode'] ?? $input['pincode'] ?? null;
+    if (!isPincodeServiceable($pdo, $pickupPincode)) {
+        sendResponse(false, 'Sorry, GoJatra service is currently disabled in this pincode.', ['service_available' => false, 'pincode_blocked' => true], 422);
+    }
+
     $pickupZone = findContainingZone($pdo, $pickupLat, $pickupLng, true);
     if ($pickupZone === null) {
         sendResponse(false, 'Sorry, GoJatra service is not available at this pickup location yet.', ['service_available' => false], 422);
@@ -66,7 +73,12 @@ try {
     ');
 
     $vehicles = [];
+    $pickupCity = $pickupZone['city'] ?? null;
+    $pickupZoneId = isset($pickupZone['id']) ? (int)$pickupZone['id'] : null;
     foreach ($rulesStmt->fetchAll() as $rule) {
+        if (!isVehicleEnabledInCity($pdo, $pickupCity, (string)$rule['vehicle_type'], $pickupZoneId)) {
+            continue;
+        }
         $fare = calculateDynamicFare($rule, $distanceKm, $tripScope, $slotInfo);
         $discountAmt = 0.0;
         $promoStatus = null;
