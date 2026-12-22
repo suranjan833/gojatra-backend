@@ -51,6 +51,33 @@ function calculateOfferDiscount(array $offer, float $amount): array
     ];
 }
 
+function offerMatchesVehicleType(string $offerVehicle, ?string $selectedVehicle): bool
+{
+    $offerV = strtolower(trim($offerVehicle));
+    if ($offerV === '' || $offerV === 'all') {
+        return true;
+    }
+
+    $selectedV = strtolower(trim((string)($selectedVehicle ?? '')));
+    if ($selectedV === '') {
+        return false;
+    }
+
+    if ($offerV === 'cab' || $offerV === 'go_cab') {
+        return $selectedV === 'cab'
+            || $selectedV === 'go_cab'
+            || str_starts_with($selectedV, 'cab_')
+            || str_starts_with($selectedV, 'go_cab_');
+    }
+    if ($offerV === 'bike' || $offerV === 'go_bike') {
+        return $selectedV === 'bike'
+            || $selectedV === 'go_bike'
+            || str_starts_with($selectedV, 'bike_');
+    }
+
+    return $offerV === $selectedV;
+}
+
 function checkOfferEligibility(
     PDO $pdo,
     array $offer,
@@ -77,8 +104,11 @@ function checkOfferEligibility(
     }
 
     $offerVehicle = trim((string)($offer['vehicle_type'] ?? ''));
-    if ($offerVehicle !== '' && $offerVehicle !== 'all' && $vehicleType !== null && $vehicleType !== '' && strtolower($offerVehicle) !== strtolower($vehicleType)) {
-        return ['eligible' => false, 'reason' => "Offer is only valid for {$offerVehicle} rides.", 'discount_amount' => 0.0, 'final_amount' => round($amount, 2)];
+    if (!offerMatchesVehicleType($offerVehicle, $vehicleType)) {
+        $reason = ($vehicleType === null || trim($vehicleType) === '')
+            ? "Please select a {$offerVehicle} ride to apply this offer."
+            : "Offer is only valid for {$offerVehicle} rides.";
+        return ['eligible' => false, 'reason' => $reason, 'discount_amount' => 0.0, 'final_amount' => round($amount, 2)];
     }
 
     $totalLimit = isset($offer['total_usage_limit']) && $offer['total_usage_limit'] !== null ? (int)$offer['total_usage_limit'] : null;
@@ -163,7 +193,7 @@ function getOptionalAuthUser(PDO $pdo): ?array
     if (!$token) {
         return null;
     }
-    $payload = JwtHelper::decode($token);
+    $payload = verifyToken($pdo, $token);
     if (!$payload || empty($payload['user_id'])) {
         return null;
     }

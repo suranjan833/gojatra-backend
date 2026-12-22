@@ -92,13 +92,15 @@ try {
         $oStmt = $pdo->prepare('SELECT * FROM offers_promos WHERE code = ? LIMIT 1');
         $oStmt->execute([$promoCode]);
         $offerRow = $oStmt->fetch();
-        if ($offerRow) {
-            $check = checkOfferEligibility($pdo, $offerRow, $userId, 'user', $fare['total_fare'], $vehicleType);
-            if ($check['eligible']) {
-                $discountAmt = $check['discount_amount'];
-                $appliedOffer = $offerRow;
-            }
+        if (!$offerRow) {
+            sendResponse(false, 'Promo code not found.', null, 422);
         }
+        $check = checkOfferEligibility($pdo, $offerRow, $userId, 'user', $fare['total_fare'], $vehicleType);
+        if (!$check['eligible']) {
+            sendResponse(false, $check['reason'] ?? 'Promo code is not valid for this vehicle or fare.', null, 422);
+        }
+        $discountAmt = $check['discount_amount'];
+        $appliedOffer = $offerRow;
     }
 
     $payableFare = max(0.0, round($fare['total_fare'] - $discountAmt, 2));
