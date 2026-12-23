@@ -143,6 +143,43 @@ if ($method === 'GET') {
     } catch (Throwable $ignored) {
     }
 
+    $demandInfo = [
+        'zone_name'           => $riderCity !== '' ? $riderCity : 'Your Area',
+        'searching_count'     => 0,
+        'nearest_pickup'      => null,
+        'nearest_distance_km' => null,
+        'surge_label'         => 'Steady',
+        'subtitle'            => 'Stay online to receive nearby ride requests',
+    ];
+    try {
+        $dRows = $pdo->query("SELECT pickup_address, pickup_lat, pickup_lng FROM rides WHERE status = 'searching' ORDER BY id DESC LIMIT 30")->fetchAll();
+        $searchingCount = count($dRows);
+        $demandInfo['searching_count'] = $searchingCount;
+        if ($searchingCount > 0) {
+            $rLat = $rider['current_lat'] !== null ? (float)$rider['current_lat'] : null;
+            $rLng = $rider['current_lng'] !== null ? (float)$rider['current_lng'] : null;
+            $nearestDist = null;
+            $nearestAddr = (string)($dRows[0]['pickup_address'] ?? '');
+            if ($rLat !== null && $rLng !== null) {
+                foreach ($dRows as $dr) {
+                    if ($dr['pickup_lat'] === null || $dr['pickup_lng'] === null) continue;
+                    $dKm = haversineDistanceKm($rLat, $rLng, (float)$dr['pickup_lat'], (float)$dr['pickup_lng']);
+                    if ($nearestDist === null || $dKm < $nearestDist) {
+                        $nearestDist = round($dKm, 1);
+                        $nearestAddr = (string)($dr['pickup_address'] ?? '');
+                    }
+                }
+            }
+            $demandInfo['nearest_pickup'] = $nearestAddr;
+            $demandInfo['nearest_distance_km'] = $nearestDist;
+            $demandInfo['surge_label'] = $searchingCount >= 3 ? 'High Demand' : "$searchingCount Live";
+            $demandInfo['subtitle'] = $nearestDist !== null
+                ? "$searchingCount active request(s) • {$nearestDist} km away"
+                : "$searchingCount active request(s) nearby";
+        }
+    } catch (Throwable $ignored) {
+    }
+
     sendResponse(true, 'Rider dashboard loaded.', [
         'profile' => [
             'id'                => (int)$rider['id'],
@@ -187,6 +224,7 @@ if ($method === 'GET') {
         'expiry_warning_seconds'  => $subState['expiry_warning_seconds'],
         'has_ongoing_ride'        => $subState['has_ongoing_ride'],
         'active_ride'             => $activeRide,
+        'demand_info'             => $demandInfo,
         'can_accept_new_rides'    => $subState['can_accept_new_rides'],
         'last_subscription'       => $subState['last_subscription'],
     ]);
