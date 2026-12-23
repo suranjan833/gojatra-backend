@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 require_once __DIR__ . '/../../../../shared/duty_limit_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
@@ -100,8 +101,9 @@ if ($method === 'POST') {
         sendResponse(false, 'Your rider account is blocked or suspended.', null, 403);
     }
 
+    $demoMode = isDemoModeEnabled($pdo);
     $digitsPhone = preg_replace('/\D+/', '', (string)($rider['phone'] ?? ''));
-    if (strlen($digitsPhone) >= 10 && substr($digitsPhone, -10) === '2222222222') {
+    if ($demoMode && strlen($digitsPhone) >= 10 && substr($digitsPhone, -10) === '2222222222') {
         $lat = 22.6968;
         $lng = 88.4526;
     }
@@ -155,6 +157,7 @@ if ($method === 'POST') {
 
     sendResponse(true, $wantOnline ? 'Duty turned ON. You are now ONLINE.' : 'Duty turned OFF. You are now OFFLINE.', [
         'is_online'               => $wantOnline,
+        'demo_mode'               => $demoMode,
         'duty_limit'              => $transition['duty_limit'],
         'offline_reason'          => (!$wantOnline && $reason !== '') ? $reason : null,
         'has_active_subscription' => $hasEffectiveAccess,

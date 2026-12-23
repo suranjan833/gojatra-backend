@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
 require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
 require_once __DIR__ . '/../../../../shared/review_helper.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -35,8 +36,9 @@ try {
         sendResponse(true, 'Rider is offline.', ['is_online' => false, 'rides' => []]);
     }
 
+    $demoMode = isDemoModeEnabled($pdo);
     $digitsPhone = preg_replace('/\D+/', '', (string)($prof['phone'] ?? ''));
-    if (strlen($digitsPhone) >= 10 && substr($digitsPhone, -10) === '2222222222') {
+    if ($demoMode && strlen($digitsPhone) >= 10 && substr($digitsPhone, -10) === '2222222222') {
         $rLat = 22.6968;
         $rLng = 88.4526;
     } else {

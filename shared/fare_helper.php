@@ -207,13 +207,14 @@ function ensureFareSchema(PDO $pdo): void
             CREATE TABLE IF NOT EXISTS city_dispatch_settings (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 city VARCHAR(100) NOT NULL,
-                pickup_radius_km DECIMAL(4,2) NOT NULL DEFAULT 2.50,
+                pickup_radius_km DECIMAL(6,2) NOT NULL DEFAULT 300.00,
                 request_timeout_sec INT NOT NULL DEFAULT 59,
                 updated_by INT DEFAULT NULL,
                 updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uq_dispatch_city (city)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ');
+        $pdo->exec('ALTER TABLE city_dispatch_settings MODIFY COLUMN pickup_radius_km DECIMAL(6,2) NOT NULL DEFAULT 300.00');
     } catch (Throwable $e) {
     }
 }
@@ -262,7 +263,7 @@ function getCityDispatchSettings(PDO $pdo, ?string $city = null): array
 {
     ensureFareSchema($pdo);
     $cityName = trim((string)$city);
-    $radius = 2.5;
+    $radius = 300.0;
     $timeout = 59;
 
     if ($cityName !== '') {
@@ -271,7 +272,7 @@ function getCityDispatchSettings(PDO $pdo, ?string $city = null): array
             $stmt->execute([$cityName]);
             $row = $stmt->fetch();
             if ($row) {
-                $radius = max(1.5, min(3.0, (float)$row['pickup_radius_km']));
+                $radius = max(1.5, min(300.0, (float)$row['pickup_radius_km']));
                 $timeout = max(15, min(59, (int)$row['request_timeout_sec']));
                 return [
                     'city'                => (string)$row['city'],

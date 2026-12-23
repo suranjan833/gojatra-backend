@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin City Dispatch Radius (1.5 - 3.0 km) & Request Timeout (<= 59s) API
+ * Admin City Dispatch Radius (1.5 - 300.0 km) & Request Timeout (<= 59s) API
  * Endpoint: GET / POST /admin/api/fares/dispatch
  */
 
@@ -47,8 +47,8 @@ try {
         sendResponse(false, 'city and pickup_radius_km are required.', null, 422);
     }
 
-    if ($radius < 1.5 || $radius > 3.0) {
-        sendResponse(false, 'Pickup radius must stay strictly between 1.5 km and 3.0 km.', null, 422);
+    if ($radius < 1.5 || $radius > 300.0) {
+        sendResponse(false, 'Pickup radius must stay between 1.5 km and 300.0 km.', null, 422);
     }
     if ($timeout < 15 || $timeout > 59) {
         sendResponse(false, 'Ride request timeout must stay between 15 and 59 seconds.', null, 422);

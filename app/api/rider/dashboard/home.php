@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
 require_once __DIR__ . '/../../../../shared/review_helper.php';
 require_once __DIR__ . '/../../../../shared/wallet_helper.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -84,8 +85,9 @@ if ($method === 'GET') {
         sendResponse(false, 'Rider not found.', null, 404);
     }
 
+    $demoMode = isDemoModeEnabled($pdo);
     $digitsPhone = preg_replace('/\D+/', '', (string)($rider['phone'] ?? ''));
-    if (strlen($digitsPhone) >= 10 && substr($digitsPhone, -10) === '2222222222') {
+    if ($demoMode && strlen($digitsPhone) >= 10 && substr($digitsPhone, -10) === '2222222222') {
         $rider['current_lat'] = 22.6968;
         $rider['current_lng'] = 88.4526;
     }
@@ -359,6 +361,7 @@ if ($method === 'GET') {
         'demand_info'             => $demandInfo,
         'can_accept_new_rides'    => $subState['can_accept_new_rides'],
         'last_subscription'       => $subState['last_subscription'],
+        'demo_mode'               => $demoMode,
     ]);
 }
 

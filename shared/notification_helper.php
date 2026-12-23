@@ -25,6 +25,7 @@ function ensureNotificationTables(PDO $pdo): void
             fcm_push_enabled TINYINT(1) NOT NULL DEFAULT 1,
             welcome_push_enabled TINYINT(1) NOT NULL DEFAULT 1,
             welcome_email_enabled TINYINT(1) NOT NULL DEFAULT 1,
+            demo_mode TINYINT(1) NOT NULL DEFAULT 1,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
@@ -50,6 +51,7 @@ function ensureNotificationTables(PDO $pdo): void
             'firebase_client_email'           => "VARCHAR(255) DEFAULT ''",
             'firebase_private_key'            => 'TEXT DEFAULT NULL',
             'fcm_push_enabled'                => 'TINYINT(1) NOT NULL DEFAULT 1',
+            'demo_mode'                       => 'TINYINT(1) NOT NULL DEFAULT 1',
         ];
         foreach ($addCols as $col => $def) {
             if (!in_array($col, $cols, true)) {
@@ -106,6 +108,7 @@ function getNotificationSettings(PDO $pdo): array
             'fcm_push_enabled'                => true,
             'welcome_push_enabled'            => true,
             'welcome_email_enabled'           => true,
+            'demo_mode'                       => true,
         ];
     }
 
@@ -136,8 +139,19 @@ function getNotificationSettings(PDO $pdo): array
         'fcm_push_enabled'                => (bool)($row['fcm_push_enabled'] ?? 1),
         'welcome_push_enabled'            => (bool)($row['welcome_push_enabled'] ?? 1),
         'welcome_email_enabled'           => (bool)($row['welcome_email_enabled'] ?? 1),
+        'demo_mode'                       => (bool)($row['demo_mode'] ?? 1),
         'updated_at'                      => $row['updated_at'] ?? null,
     ];
+}
+
+function isDemoModeEnabled(PDO $pdo): bool
+{
+    try {
+        $s = getNotificationSettings($pdo);
+        return !empty($s['demo_mode']);
+    } catch (Throwable $e) {
+        return false;
+    }
 }
 
 function saveNotificationSettings(PDO $pdo, array $input): array
@@ -198,6 +212,9 @@ function saveNotificationSettings(PDO $pdo, array $input): array
     $emailOn  = array_key_exists('welcome_email_enabled', $input)
         ? (int)filter_var($input['welcome_email_enabled'], FILTER_VALIDATE_BOOLEAN)
         : (int)$current['welcome_email_enabled'];
+    $demoMode = array_key_exists('demo_mode', $input)
+        ? (int)filter_var($input['demo_mode'], FILTER_VALIDATE_BOOLEAN)
+        : (int)$current['demo_mode'];
 
     $stmt = $pdo->prepare('
         UPDATE platform_integration_settings
@@ -217,7 +234,8 @@ function saveNotificationSettings(PDO $pdo, array $input): array
             firebase_private_key = ?,
             fcm_push_enabled = ?,
             welcome_push_enabled = ?,
-            welcome_email_enabled = ?
+            welcome_email_enabled = ?,
+            demo_mode = ?
         WHERE id = 1
     ');
     $stmt->execute([
@@ -238,6 +256,7 @@ function saveNotificationSettings(PDO $pdo, array $input): array
         $fcmOn,
         $pushOn,
         $emailOn,
+        $demoMode,
     ]);
 
     return getNotificationSettings($pdo);
