@@ -335,3 +335,50 @@ function upsertRiderDocument(
 
     return $savedId;
 }
+
+function ensureRiderUpiQrColumns(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $cols = $pdo->query('SHOW COLUMNS FROM rider_profiles')->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('upi_id', $cols, true)) {
+            $pdo->exec('ALTER TABLE rider_profiles ADD COLUMN upi_id VARCHAR(120) DEFAULT NULL');
+        }
+        if (!in_array('upi_qr_path', $cols, true)) {
+            $pdo->exec('ALTER TABLE rider_profiles ADD COLUMN upi_qr_path VARCHAR(500) DEFAULT NULL');
+        }
+    } catch (Throwable $ignored) {
+    }
+}
+
+function buildRiderAssetUrl(?string $path): ?string
+{
+    $trimmed = trim((string)$path);
+    if ($trimmed === '') {
+        return null;
+    }
+    if (preg_match('#^https?://#i', $trimmed)) {
+        return $trimmed;
+    }
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host   = $_SERVER['HTTP_HOST'] ?? '';
+    $clean  = ltrim(str_replace('\\', '/', $trimmed), '/');
+    if ($host === '') {
+        return $clean;
+    }
+    $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+    $basePrefix = '';
+    foreach (['/admin/api/', '/app/api/'] as $marker) {
+        $pos = strpos($scriptName, $marker);
+        if ($pos !== false) {
+            $basePrefix = substr($scriptName, 0, $pos);
+            break;
+        }
+    }
+    return $scheme . '://' . $host . $basePrefix . '/' . $clean;
+}

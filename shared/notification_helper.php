@@ -19,6 +19,10 @@ function ensureNotificationTables(PDO $pdo): void
             smtp_username VARCHAR(160) DEFAULT 'care@gojatra.in',
             smtp_password TEXT DEFAULT NULL,
             smtp_from_name VARCHAR(120) DEFAULT 'Go Jatra',
+            firebase_project_id VARCHAR(160) DEFAULT '',
+            firebase_client_email VARCHAR(255) DEFAULT '',
+            firebase_private_key TEXT DEFAULT NULL,
+            fcm_push_enabled TINYINT(1) NOT NULL DEFAULT 1,
             welcome_push_enabled TINYINT(1) NOT NULL DEFAULT 1,
             welcome_email_enabled TINYINT(1) NOT NULL DEFAULT 1,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -42,6 +46,10 @@ function ensureNotificationTables(PDO $pdo): void
             'smtp_username'                   => "VARCHAR(160) DEFAULT 'care@gojatra.in'",
             'smtp_password'                   => 'TEXT DEFAULT NULL',
             'smtp_from_name'                  => "VARCHAR(120) DEFAULT 'Go Jatra'",
+            'firebase_project_id'             => "VARCHAR(160) DEFAULT ''",
+            'firebase_client_email'           => "VARCHAR(255) DEFAULT ''",
+            'firebase_private_key'            => 'TEXT DEFAULT NULL',
+            'fcm_push_enabled'                => 'TINYINT(1) NOT NULL DEFAULT 1',
         ];
         foreach ($addCols as $col => $def) {
             if (!in_array($col, $cols, true)) {
@@ -91,6 +99,11 @@ function getNotificationSettings(PDO $pdo): array
             'smtp_password'                   => '',
             'has_smtp_password'               => false,
             'smtp_from_name'                  => 'Go Jatra',
+            'firebase_project_id'             => '',
+            'firebase_client_email'           => '',
+            'firebase_private_key'            => '',
+            'has_firebase_key'                => false,
+            'fcm_push_enabled'                => true,
             'welcome_push_enabled'            => true,
             'welcome_email_enabled'           => true,
         ];
@@ -98,6 +111,9 @@ function getNotificationSettings(PDO $pdo): array
 
     $authKey  = trim((string)($row['msg91_auth_key'] ?? ''));
     $smtpPass = trim((string)($row['smtp_password'] ?? ''));
+    $fbKey    = trim((string)($row['firebase_private_key'] ?? ''));
+    $fbProj   = trim((string)($row['firebase_project_id'] ?? ''));
+    $fbEmail  = trim((string)($row['firebase_client_email'] ?? ''));
     $mode     = strtolower(trim((string)($row['otp_mode'] ?? 'dev')));
     return [
         'otp_mode'                        => $mode === 'msg91' ? 'msg91' : 'dev',
@@ -113,6 +129,11 @@ function getNotificationSettings(PDO $pdo): array
         'smtp_password'                   => $smtpPass,
         'has_smtp_password'               => $smtpPass !== '',
         'smtp_from_name'                  => (string)(($row['smtp_from_name'] ?? '') ?: 'Go Jatra'),
+        'firebase_project_id'             => $fbProj,
+        'firebase_client_email'           => $fbEmail,
+        'firebase_private_key'            => $fbKey,
+        'has_firebase_key'                => $fbProj !== '' && $fbEmail !== '' && $fbKey !== '',
+        'fcm_push_enabled'                => (bool)($row['fcm_push_enabled'] ?? 1),
         'welcome_push_enabled'            => (bool)($row['welcome_push_enabled'] ?? 1),
         'welcome_email_enabled'           => (bool)($row['welcome_email_enabled'] ?? 1),
         'updated_at'                      => $row['updated_at'] ?? null,
@@ -159,6 +180,18 @@ function saveNotificationSettings(PDO $pdo, array $input): array
     $smtpFrom = array_key_exists('smtp_from_name', $input)
         ? (trim((string)$input['smtp_from_name']) ?: 'Go Jatra')
         : $current['smtp_from_name'];
+    $fbProj   = array_key_exists('firebase_project_id', $input)
+        ? trim((string)$input['firebase_project_id'])
+        : $current['firebase_project_id'];
+    $fbEmail  = array_key_exists('firebase_client_email', $input)
+        ? trim((string)$input['firebase_client_email'])
+        : $current['firebase_client_email'];
+    $fbKey    = array_key_exists('firebase_private_key', $input)
+        ? str_replace('\n', "\n", trim((string)$input['firebase_private_key']))
+        : $current['firebase_private_key'];
+    $fcmOn    = array_key_exists('fcm_push_enabled', $input)
+        ? (int)filter_var($input['fcm_push_enabled'], FILTER_VALIDATE_BOOLEAN)
+        : (int)$current['fcm_push_enabled'];
     $pushOn   = array_key_exists('welcome_push_enabled', $input)
         ? (int)filter_var($input['welcome_push_enabled'], FILTER_VALIDATE_BOOLEAN)
         : (int)$current['welcome_push_enabled'];
@@ -179,6 +212,10 @@ function saveNotificationSettings(PDO $pdo, array $input): array
             smtp_username = ?,
             smtp_password = ?,
             smtp_from_name = ?,
+            firebase_project_id = ?,
+            firebase_client_email = ?,
+            firebase_private_key = ?,
+            fcm_push_enabled = ?,
             welcome_push_enabled = ?,
             welcome_email_enabled = ?
         WHERE id = 1
@@ -195,6 +232,10 @@ function saveNotificationSettings(PDO $pdo, array $input): array
         $smtpUser,
         $smtpPass,
         $smtpFrom,
+        $fbProj,
+        $fbEmail,
+        $fbKey,
+        $fcmOn,
         $pushOn,
         $emailOn,
     ]);
@@ -533,4 +574,152 @@ function sendRideReceiptEmail(PDO $pdo, array $ride, float $finalFare): void
         $mailRes['sent'] ? 'sent' : 'failed',
         $mailRes['response'] ?? ($mailRes['reason'] ?? null)
     );
+}
+
+function ensureUserFcmColumn(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM users LIKE 'fcm_token'")->fetch();
+        if (!$col) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN fcm_token VARCHAR(500) DEFAULT NULL');
+        }
+    } catch (Throwable $ignored) {
+    }
+}
+
+function saveUserFcmToken(PDO $pdo, int $userId, string $token): void
+{
+    ensureUserFcmColumn($pdo);
+    $clean = trim($token);
+    if ($userId <= 0 || $clean === '') {
+        return;
+    }
+    $pdo->prepare('UPDATE users SET fcm_token = ? WHERE id = ?')->execute([$clean, $userId]);
+}
+
+function base64UrlEncodeStr(string $data): string
+{
+    return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
+
+function getFirebaseAccessToken(array $settings): ?string
+{
+    $email = trim((string)($settings['firebase_client_email'] ?? ''));
+    $pkey  = str_replace('\n', "\n", trim((string)($settings['firebase_private_key'] ?? '')));
+    if ($email === '' || $pkey === '' || !function_exists('openssl_sign') || !function_exists('curl_init')) {
+        return null;
+    }
+
+    $now     = time();
+    $header  = base64UrlEncodeStr(json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
+    $claim   = base64UrlEncodeStr(json_encode([
+        'iss'   => $email,
+        'scope' => 'https://www.googleapis.com/auth/firebase.messaging',
+        'aud'   => 'https://oauth2.googleapis.com/token',
+        'iat'   => $now,
+        'exp'   => $now + 3600,
+    ]));
+    $signingInput = $header . '.' . $claim;
+    $signature    = '';
+    if (!@openssl_sign($signingInput, $signature, $pkey, OPENSSL_ALGO_SHA256)) {
+        return null;
+    }
+    $jwt = $signingInput . '.' . base64UrlEncodeStr($signature);
+
+    $ch = curl_init('https://oauth2.googleapis.com/token');
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => http_build_query([
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            'assertion'  => $jwt,
+        ]),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 6,
+    ]);
+    $raw = curl_exec($ch);
+    curl_close($ch);
+    $decoded = json_decode((string)$raw, true);
+    return is_array($decoded) && !empty($decoded['access_token']) ? (string)$decoded['access_token'] : null;
+}
+
+function sendFcmPushToUser(
+    PDO $pdo,
+    int $userId,
+    string $role,
+    string $title,
+    string $body,
+    array $data = []
+): void {
+    try {
+        ensureUserFcmColumn($pdo);
+        $settings = getNotificationSettings($pdo);
+        if (empty($settings['fcm_push_enabled']) || empty($settings['has_firebase_key'])) {
+            logNotificationAttempt($pdo, $userId, $role, 'fcm_push', (string)$userId, $title, 'queued_no_firebase', 'Add Firebase service account in Admin Settings');
+            return;
+        }
+
+        $tStmt = $pdo->prepare('SELECT fcm_token FROM users WHERE id = ? LIMIT 1');
+        $tStmt->execute([$userId]);
+        $token = trim((string)($tStmt->fetchColumn() ?: ''));
+        if ($token === '') {
+            logNotificationAttempt($pdo, $userId, $role, 'fcm_push', (string)$userId, $title, 'skipped_no_device_token', 'Device has not registered FCM token yet');
+            return;
+        }
+
+        $accessToken = getFirebaseAccessToken($settings);
+        if (!$accessToken) {
+            logNotificationAttempt($pdo, $userId, $role, 'fcm_push', $token, $title, 'failed', 'Could not obtain OAuth2 token from Firebase service account');
+            return;
+        }
+
+        $projectId = trim((string)$settings['firebase_project_id']);
+        $endpoint  = "https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send";
+        $stringData = [];
+        foreach ($data as $k => $v) {
+            $stringData[(string)$k] = (string)$v;
+        }
+        $payload = json_encode([
+            'message' => [
+                'token'        => $token,
+                'notification' => ['title' => $title, 'body' => $body],
+                'data'         => $stringData,
+                'android'      => ['priority' => 'high'],
+            ],
+        ]);
+
+        $ch = curl_init($endpoint);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 6,
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $accessToken,
+            ],
+        ]);
+        $raw  = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+
+        $ok = ($err === '' && $code >= 200 && $code < 300);
+        logNotificationAttempt(
+            $pdo,
+            $userId,
+            $role,
+            'fcm_push',
+            substr($token, 0, 40),
+            $title,
+            $ok ? 'sent' : 'failed',
+            $err !== '' ? $err : substr((string)$raw, 0, 300)
+        );
+    } catch (Throwable $ignored) {
+    }
 }

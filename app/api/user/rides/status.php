@@ -5,6 +5,8 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/rider_helper.php';
+require_once __DIR__ . '/../../../../shared/fare_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -15,12 +17,15 @@ $userId = (int)$auth['user_id'];
 $rideId = !empty($_GET['ride_id']) ? (int)$_GET['ride_id'] : 0;
 
 try {
+    ensureRidesSchema($pdo);
+    ensureRiderUpiQrColumns($pdo);
     $sql = '
         SELECT r.*,
                ru.name AS rider_name, ru.phone AS rider_phone,
                rp.vehicle_number, rp.vehicle_model, rp.vehicle_color,
                rp.rating AS rider_rating, rp.total_rides AS rider_total_rides,
-               rp.current_lat AS rider_lat, rp.current_lng AS rider_lng, rp.selfie_path AS rider_photo
+               rp.current_lat AS rider_lat, rp.current_lng AS rider_lng, rp.selfie_path AS rider_photo,
+               rp.upi_id AS rider_upi_id, rp.upi_qr_path AS rider_upi_qr_path
         FROM rides r
         LEFT JOIN users ru ON r.rider_id = ru.id
         LEFT JOIN rider_profiles rp ON r.rider_id = rp.user_id
@@ -71,7 +76,9 @@ try {
             'total_rides'    => (int)($ride['rider_total_rides'] ?? 0),
             'current_lat'    => $ride['rider_lat'] !== null ? (float)$ride['rider_lat'] : null,
             'current_lng'    => $ride['rider_lng'] !== null ? (float)$ride['rider_lng'] : null,
-            'photo'          => $ride['rider_photo'],
+            'photo'          => buildRiderAssetUrl($ride['rider_photo'] ?? null),
+            'upi_id'         => $ride['rider_upi_id'] ?? '',
+            'upi_qr_url'     => buildRiderAssetUrl($ride['rider_upi_qr_path'] ?? null),
         ] : null,
         'created_at'       => $ride['created_at'],
     ]);
