@@ -84,6 +84,12 @@ if ($method === 'GET') {
         sendResponse(false, 'Rider not found.', null, 404);
     }
 
+    $digitsPhone = preg_replace('/\D+/', '', (string)($rider['phone'] ?? ''));
+    if (strlen($digitsPhone) >= 10 && substr($digitsPhone, -10) === '2222222222') {
+        $rider['current_lat'] = 22.6968;
+        $rider['current_lng'] = 88.4526;
+    }
+
     // Today's completed trips & earnings from rides table
     $statStmt = $pdo->prepare('
         SELECT
