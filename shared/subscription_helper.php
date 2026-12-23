@@ -290,7 +290,7 @@ function getSubscriptionTrialStatus(PDO $pdo, ?string $city = null): array
         'trial_end_date'      => date('Y-m-d', strtotime('+30 days')),
         'extension_enabled'   => false,
         'extended_until'      => null,
-        'is_free_trial_active'=> false,
+        'is_free_trial_active'=> true,
     ];
 }
 

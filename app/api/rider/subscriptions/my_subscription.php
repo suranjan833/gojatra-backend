@@ -32,6 +32,8 @@ try {
 
     sendResponse(true, 'Rider subscription details fetched.', [
         'is_subscribed'           => $subState['has_active_subscription'],
+        'is_free_trial_active'    => !empty($subState['is_free_trial_active']),
+        'trial_status'            => $subState['trial_status'] ?? null,
         'subscription_status'     => $subState['subscription_status'],
         'active_subscription'     => $subState['active_subscription'],
         'queued_subscriptions'    => $subState['queued_subscriptions'],

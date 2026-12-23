@@ -341,6 +341,7 @@ function ensureRidesSchema(PDO $pdo): void
             'payment_mode'     => "VARCHAR(30) NOT NULL DEFAULT 'cash'",
             'start_otp'        => 'VARCHAR(10) DEFAULT NULL',
             'arrived_at'       => 'DATETIME DEFAULT NULL',
+            'started_at'       => 'DATETIME DEFAULT NULL',
             'completed_at'     => 'DATETIME DEFAULT NULL',
             'cancel_reason'    => 'VARCHAR(255) DEFAULT NULL',
             'cancelled_by'     => 'VARCHAR(20) DEFAULT NULL',

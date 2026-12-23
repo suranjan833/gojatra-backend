@@ -151,8 +151,10 @@ if ($method === 'POST') {
         'is_online'               => $wantOnline,
         'duty_limit'              => $transition['duty_limit'],
         'offline_reason'          => (!$wantOnline && $reason !== '') ? $reason : null,
-        'has_active_subscription' => $subState['has_active_subscription'],
-        'subscription_status'     => $subState['subscription_status'],
+        'has_active_subscription' => $hasEffectiveAccess,
+        'is_free_trial_active'    => !empty($trialStatus['is_free_trial_active']),
+        'trial_status'            => $trialStatus,
+        'subscription_status'     => !empty($trialStatus['is_free_trial_active']) && !$subState['has_active_subscription'] ? 'free_trial' : $subState['subscription_status'],
         'active_subscription'     => $subState['active_subscription'],
         'queued_subscriptions'    => $subState['queued_subscriptions'],
         'queued_count'            => $subState['queued_count'],
@@ -161,7 +163,7 @@ if ($method === 'POST') {
         'total_remaining_days'    => $subState['total_remaining_days'],
         'expiring_soon'           => $subState['expiring_soon'],
         'has_ongoing_ride'        => $subState['has_ongoing_ride'],
-        'can_accept_new_rides'    => $subState['can_accept_new_rides'],
+        'can_accept_new_rides'    => $hasEffectiveAccess,
     ]);
 }
 
