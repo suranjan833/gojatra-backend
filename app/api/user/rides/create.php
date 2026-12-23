@@ -164,8 +164,8 @@ try {
         $pdo,
         $userId,
         'user',
-        'Ride Booking Confirmed!',
-        "Searching for a nearby captain for Ride #{$rideCode}. Start OTP: {$startOtp}",
+        'Finding Nearest Captain',
+        "Ride #{$rideCode} requested. Searching for a nearby captain.",
         ['ride_id' => $rideId, 'ride_code' => $rideCode, 'status' => 'searching']
     );
 
