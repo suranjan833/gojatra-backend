@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -57,6 +58,15 @@ try {
         ->execute([$riderId, $rideId]);
 
     $pdo->commit();
+
+    sendFcmPushToUser(
+        $pdo,
+        (int)$ride['user_id'],
+        'user',
+        'Captain Assigned!',
+        "Your captain is on the way for Ride #{$ride['ride_code']}. Share OTP {$ride['start_otp']} at pickup.",
+        ['ride_id' => $rideId, 'status' => 'accepted']
+    );
 
     sendResponse(true, 'Ride accepted successfully.', [
         'ride_id'        => $rideId,

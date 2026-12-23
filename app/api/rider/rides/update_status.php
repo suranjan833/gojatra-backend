@@ -41,8 +41,10 @@ try {
             sendResponse(false, 'Invalid 4-digit start OTP.', null, 422);
         }
         $pdo->prepare('UPDATE rides SET status = "in_progress", started_at = NOW() WHERE id = ?')->execute([$rideId]);
+        sendFcmPushToUser($pdo, (int)$ride['user_id'], 'user', 'Ride Started!', "OTP verified. On the way to {$ride['drop_address']}.", ['ride_id' => $rideId, 'status' => 'in_progress']);
     } elseif ($newStatus === 'arrived') {
         $pdo->prepare('UPDATE rides SET status = "arrived", arrived_at = NOW() WHERE id = ?')->execute([$rideId]);
+        sendFcmPushToUser($pdo, (int)$ride['user_id'], 'user', 'Captain Arrived!', "Your captain has reached pickup. Share OTP {$ride['start_otp']} to start.", ['ride_id' => $rideId, 'status' => 'arrived']);
     } elseif ($newStatus === 'completed') {
         $finalFare = (float)$ride['estimated_fare'];
         $pdo->beginTransaction();
@@ -58,9 +60,11 @@ try {
         ')->execute([$txnRef, $riderId, $finalFare, $ride['payment_mode'], "Ride {$ride['ride_code']} completed"]);
         $pdo->commit();
         sendRideReceiptEmail($pdo, $ride, $finalFare);
+        sendFcmPushToUser($pdo, (int)$ride['user_id'], 'user', 'Ride Completed!', "Thanks for riding with Go Jatra! Total Fare: ₹" . number_format($finalFare, 0), ['ride_id' => $rideId, 'status' => 'completed']);
     } else {
         $pdo->prepare('UPDATE rides SET status = "cancelled", cancel_reason = ?, cancelled_by = "rider", cancelled_at = NOW() WHERE id = ?')
             ->execute([$reason, $rideId]);
+        sendFcmPushToUser($pdo, (int)$ride['user_id'], 'user', 'Ride Cancelled', 'Your captain had to cancel this trip. Please book again.', ['ride_id' => $rideId, 'status' => 'cancelled']);
     }
 
     sendResponse(true, "Ride status updated to $newStatus.", [

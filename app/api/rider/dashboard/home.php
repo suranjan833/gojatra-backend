@@ -4,6 +4,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -66,6 +67,7 @@ if ($method === 'GET') {
                COALESCE(w.balance, 0.00) AS wallet_balance,
                rp.dob, rp.vehicle_type, rp.vehicle_number, rp.vehicle_model, rp.vehicle_color,
                rp.selfie_path, rp.is_online, rp.is_verified, rp.kyc_status,
+               rp.current_lat, rp.current_lng,
                rp.rejection_reason, rp.block_reason, rp.rating, rp.acceptance_rate, rp.total_rides
         FROM users u
         LEFT JOIN wallets w ON u.id = w.user_id
@@ -91,8 +93,13 @@ if ($method === 'GET') {
     $statStmt->execute([$riderId]);
     $todayStats = $statStmt->fetch();
 
+    $riderCity = '';
+    if (!empty($rider['current_lat']) && !empty($rider['current_lng'])) {
+        $z = findContainingZone($pdo, (float)$rider['current_lat'], (float)$rider['current_lng'], true);
+        if ($z && !empty($z['city'])) $riderCity = (string)$z['city'];
+    }
     $progress = getRiderProgress($pdo, $riderId);
-    $subState = getRiderSubscriptionState($pdo, $riderId);
+    $subState = getRiderSubscriptionState($pdo, $riderId, $riderCity);
     $activeSub = $subState['active_subscription'];
     $isOnline = ($subState['has_active_subscription'] || $subState['has_ongoing_ride'])
         ? (bool)$rider['is_online']
@@ -129,6 +136,8 @@ if ($method === 'GET') {
         ],
         'kyc_progress'            => $progress,
         'has_active_subscription' => $subState['has_active_subscription'],
+        'is_free_trial_active'    => !empty($subState['is_free_trial_active']),
+        'trial_status'            => $subState['trial_status'] ?? null,
         'subscription_status'     => $subState['subscription_status'],
         'active_subscription'     => $activeSub,
         'queued_subscriptions'    => $subState['queued_subscriptions'],

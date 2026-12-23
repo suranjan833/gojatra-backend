@@ -330,7 +330,7 @@ function formatRiderSubscriptionItem(array $row): array
     ];
 }
 
-function getRiderSubscriptionState(PDO $pdo, int $riderId): array
+function getRiderSubscriptionState(PDO $pdo, int $riderId, ?string $city = null): array
 {
     $active = null;
     $queued = [];
@@ -339,6 +339,8 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId): array
     $overallExpiresAt = null;
     $totalRemainingSeconds = 0;
     $hasOngoingRide = false;
+    $trialStatus = getSubscriptionTrialStatus($pdo, $city);
+    $isTrialActive = !empty($trialStatus['is_free_trial_active']);
 
     try {
         syncExpiredSubscriptions($pdo);
@@ -374,8 +376,8 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId): array
             $totalRemainingSeconds = max(0, strtotime($overallExpiresAt) - time());
             $subStatus = 'active';
         } else {
-            // Do not disturb an active trip; only set offline once no ride is in progress
-            if (!$hasOngoingRide) {
+            // Do not disturb an active trip or active free trial; only set offline once neither applies
+            if (!$hasOngoingRide && !$isTrialActive) {
                 $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ? AND is_online = 1')
                     ->execute([$riderId]);
             }
@@ -409,16 +411,20 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId): array
         // Keep safe defaults if subscription tables are unavailable
     }
 
-    $hasActive = $active !== null;
+    $hasPaidActive = $active !== null;
+    $hasActive = $hasPaidActive || $isTrialActive;
+    $effectiveStatus = $hasPaidActive ? $subStatus : ($isTrialActive ? 'free_trial' : $subStatus);
     $queuedCount = count($queued);
-    $expiringSoon = $hasActive
+    $expiringSoon = $hasPaidActive
         && $queuedCount === 0
         && $totalRemainingSeconds > 0
         && $totalRemainingSeconds <= SUBSCRIPTION_EXPIRY_WARNING_SECONDS;
 
     return [
         'has_active_subscription' => $hasActive,
-        'subscription_status'     => $subStatus,
+        'is_free_trial_active'    => $isTrialActive,
+        'trial_status'            => $trialStatus,
+        'subscription_status'     => $effectiveStatus,
         'active_subscription'     => $active,
         'queued_subscriptions'    => $queued,
         'queued_count'            => $queuedCount,

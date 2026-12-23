@@ -13,6 +13,7 @@ require_once __DIR__ . '/../../../../shared/maps_helper.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/offer_helper.php';
 require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -135,6 +136,15 @@ try {
     }
 
     $pdo->commit();
+
+    sendFcmPushToUser(
+        $pdo,
+        $userId,
+        'user',
+        'Ride Booking Confirmed!',
+        "Searching for a nearby captain for Ride #{$rideCode}. Start OTP: {$startOtp}",
+        ['ride_id' => $rideId, 'ride_code' => $rideCode, 'status' => 'searching']
+    );
 
     sendResponse(true, 'Ride booked! Searching for nearby captains.', [
         'ride_id'          => $rideId,
