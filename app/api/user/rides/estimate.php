@@ -67,11 +67,13 @@ try {
     $pickupCity = $pickupZone['city'] ?? null;
     $pickupZoneId = isset($pickupZone['id']) ? (int)$pickupZone['id'] : null;
 
+    ensureVehicleCategoryColumns($pdo);
+
     $catsStmt = $pdo->query('
-        SELECT id, name, slug, description, icon_name, icon_image, capacity, is_coming_soon
+        SELECT *
         FROM vehicle_categories
         WHERE is_active = 1 AND is_coming_soon = 0
-        ORDER BY sort_order ASC, id ASC
+        ORDER BY id ASC
     ');
     $candidateSlugs = $catsStmt->fetchAll();
 
