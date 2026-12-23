@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -75,6 +76,13 @@ try {
 
     $pdo->prepare('INSERT INTO wallets (user_id, balance) VALUES (?, 0.00)')->execute([$userId]);
     $pdo->commit();
+
+    sendWelcomeNotification($pdo, 'user', [
+        'id'    => $userId,
+        'name'  => $name,
+        'phone' => $phone,
+        'email' => $email,
+    ]);
 
     $token = generateToken([
         'user_id' => $userId,

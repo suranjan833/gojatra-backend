@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -95,6 +96,13 @@ try {
     }
 
     $pdo->commit();
+
+    sendWelcomeNotification($pdo, 'rider', [
+        'id'    => $riderId,
+        'name'  => $fullName,
+        'phone' => $auth['phone'] ?? '',
+        'email' => $email,
+    ]);
 
     sendResponse(true, 'Rider profile saved. Please upload your KYC documents and selfie.', [
         'progress' => getRiderProgress($pdo, $riderId),

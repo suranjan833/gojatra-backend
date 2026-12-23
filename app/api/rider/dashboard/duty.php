@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/duty_limit_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -42,9 +43,14 @@ if ($method === 'GET') {
     $isOnline = ($hasEffectiveAccess || $subState['has_ongoing_ride'])
         ? (bool)$rider['is_online']
         : false;
+    $dutyLimit = syncAndGetRiderDutyLimit($pdo, $riderId, $isOnline);
+    if ($dutyLimit['limit_reached']) {
+        $isOnline = false;
+    }
 
     sendResponse(true, 'Duty status fetched.', [
         'is_online'               => $isOnline,
+        'duty_limit'              => $dutyLimit,
         'is_verified'             => (bool)$rider['is_verified'],
         'kyc_status'              => $rider['kyc_status'] ?? 'incomplete',
         'account_status'          => $rider['account_status'],
@@ -81,7 +87,7 @@ if ($method === 'POST') {
     $lng        = isset($input['lng']) && is_numeric($input['lng']) ? (float)$input['lng'] : null;
 
     $stmt = $pdo->prepare('
-        SELECT u.status, rp.kyc_status, rp.is_verified, rp.current_lat, rp.current_lng
+        SELECT u.status, rp.kyc_status, rp.is_verified, rp.is_online, rp.current_lat, rp.current_lng
         FROM users u
         LEFT JOIN rider_profiles rp ON u.id = rp.user_id
         WHERE u.id = ? AND u.role = "rider"
@@ -124,6 +130,15 @@ if ($method === 'POST') {
         ], 403);
     }
 
+    $transition = recordDutyTransition($pdo, $riderId, $wantOnline, (bool)($rider['is_online'] ?? false));
+    if (!empty($transition['blocked'])) {
+        $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ?')->execute([$riderId]);
+        sendResponse(false, 'Daily 12-hour ODTTA safety driving limit reached. Duty resets at midnight.', [
+            'duty_limit_reached' => true,
+            'duty_limit'         => $transition['duty_limit'],
+        ], 422);
+    }
+
     if ($lat !== null && $lng !== null) {
         $pdo->prepare('UPDATE rider_profiles SET is_online = ?, current_lat = ?, current_lng = ? WHERE user_id = ?')
             ->execute([$wantOnline ? 1 : 0, $lat, $lng, $riderId]);
@@ -134,6 +149,7 @@ if ($method === 'POST') {
 
     sendResponse(true, $wantOnline ? 'Duty turned ON. You are now ONLINE.' : 'Duty turned OFF. You are now OFFLINE.', [
         'is_online'               => $wantOnline,
+        'duty_limit'              => $transition['duty_limit'],
         'offline_reason'          => (!$wantOnline && $reason !== '') ? $reason : null,
         'has_active_subscription' => $subState['has_active_subscription'],
         'subscription_status'     => $subState['subscription_status'],

@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
 require_once __DIR__ . '/../../../../shared/cleanup_incomplete_signups.php';
 
@@ -48,12 +49,16 @@ $expiresAt = date('Y-m-d H:i:s', time() + 600);
 $pdo->prepare('UPDATE user_otps SET is_verified = 2 WHERE phone = ? AND is_verified = 0')->execute([$phone]);
 $pdo->prepare('INSERT INTO user_otps (phone, otp, is_verified, expires_at) VALUES (?, ?, 0, ?)')->execute([$phone, $otp, $expiresAt]);
 
+$otpDispatch = dispatchOtpMessage($pdo, $phone, $otp, 'rider');
+$exposedOtp  = $otpDispatch['expose_dev_otp'] ? $otp : null;
+
 if ($rider) {
     $progress = getRiderProgress($pdo, (int)$rider['id']);
     sendResponse(true, 'Rider found. Verify OTP to continue.', [
         'is_registered' => true,
         'phone'         => $phone,
-        'otp'           => $otp,
+        'otp'           => $exposedOtp,
+        'otp_mode'      => $otpDispatch['mode'],
         'progress'      => $progress,
     ]);
 }
@@ -61,5 +66,6 @@ if ($rider) {
 sendResponse(true, 'New rider. Verify OTP to start registration.', [
     'is_registered' => false,
     'phone'         => $phone,
-    'otp'           => $otp,
+    'otp'           => $exposedOtp,
+    'otp_mode'      => $otpDispatch['mode'],
 ]);
