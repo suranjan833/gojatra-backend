@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -21,7 +22,7 @@ if ($rideId <= 0) {
 }
 
 try {
-    $profStmt = $pdo->prepare('SELECT is_online, is_verified, kyc_status, vehicle_type FROM rider_profiles WHERE user_id = ? LIMIT 1');
+    $profStmt = $pdo->prepare('SELECT is_online, is_verified, kyc_status, vehicle_type, vehicle_model FROM rider_profiles WHERE user_id = ? LIMIT 1');
     $profStmt->execute([$riderId]);
     $prof = $profStmt->fetch();
 
@@ -43,7 +44,11 @@ try {
         $pdo->rollBack();
         sendResponse(false, 'This ride has already been taken or cancelled.', null, 409);
     }
-    if ($ride['vehicle_type'] !== $prof['vehicle_type']) {
+    $eligibleTypes = getEligibleRideVehicleTypes(
+        (string)($prof['vehicle_type'] ?? ''),
+        $prof['vehicle_model'] ?? null
+    );
+    if (!in_array(strtolower(trim((string)$ride['vehicle_type'])), $eligibleTypes, true)) {
         $pdo->rollBack();
         sendResponse(false, 'Ride vehicle type does not match your profile.', null, 403);
     }

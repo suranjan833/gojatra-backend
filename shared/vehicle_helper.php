@@ -240,3 +240,45 @@ function isVehicleEnabledInCity(PDO $pdo, ?string $city, string $slug, ?int $zon
 
     return true;
 }
+
+/**
+ * Ola/Uber-style One-Way Upgrade Matching for Ride Dispatch:
+ * - Bike stays strictly Bike.
+ * - Higher-tier Cabs (Premier -> Sedan -> AC) can also accept lower-tier Cab rides,
+ *   while Non-AC / Mini Cabs can never receive AC / Sedan / Premier rides.
+ */
+function getEligibleRideVehicleTypes(string $riderVehicleType, ?string $riderVehicleModel = null): array
+{
+    $v = strtolower(trim($riderVehicleType));
+    if ($v === '') {
+        return [];
+    }
+
+    if (isBikeSlug($v) || str_contains($v, 'bike')) {
+        return [$v];
+    }
+
+    $nonAcSlugs = ['cab', 'go_cab', 'go_mini', 'go_mini_non_ac', 'mini', 'cab_mini'];
+    $acSlugs    = ['go_ac', 'ac'];
+    $sedanSlugs = ['go_sedan', 'sedan', 'prime_sedan'];
+    $premSlugs  = ['go_premier', 'premier'];
+
+    $modelHasAc = $riderVehicleModel !== null
+        && stripos($riderVehicleModel, 'non-ac') === false
+        && preg_match('/\bAC\b/i', $riderVehicleModel) === 1;
+
+    if (in_array($v, $premSlugs, true)) {
+        return array_values(array_unique(array_merge([$v], $premSlugs, $sedanSlugs, $acSlugs, $nonAcSlugs)));
+    }
+    if (in_array($v, $sedanSlugs, true)) {
+        return array_values(array_unique(array_merge([$v], $sedanSlugs, $acSlugs, $nonAcSlugs)));
+    }
+    if (in_array($v, $acSlugs, true) || ($modelHasAc && in_array($v, $nonAcSlugs, true))) {
+        return array_values(array_unique(array_merge([$v], $acSlugs, $nonAcSlugs)));
+    }
+    if (in_array($v, $nonAcSlugs, true)) {
+        return array_values(array_unique(array_merge([$v], $nonAcSlugs)));
+    }
+
+    return [$v];
+}

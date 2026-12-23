@@ -22,7 +22,11 @@ $emergencyPhone  = trim((string)($input['emergency_contact'] ?? $input['emergenc
 $vehicleType     = trim((string)($input['vehicle_type'] ?? ''));
 $vehicleNumber   = strtoupper(trim((string)($input['vehicle_number'] ?? '')));
 $vehicleModel    = trim((string)($input['vehicle_model'] ?? ''));
+$vehicleSubType  = trim((string)($input['vehicle_subtype'] ?? ''));
 $vehicleColor    = trim((string)($input['vehicle_color'] ?? ''));
+if ($vehicleModel !== '' && $vehicleSubType !== '' && stripos($vehicleModel, $vehicleSubType) === false) {
+    $vehicleModel .= ' · ' . $vehicleSubType;
+}
 $email           = trim((string)($input['email'] ?? ''));
 
 $errors = validateFields([

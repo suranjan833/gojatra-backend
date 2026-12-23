@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -17,7 +18,7 @@ $riderId = (int)$auth['user_id'];
 
 try {
     $profStmt = $pdo->prepare('
-        SELECT rp.vehicle_type, rp.is_online, rp.is_verified, rp.kyc_status, rp.current_lat, rp.current_lng
+        SELECT rp.vehicle_type, rp.vehicle_model, rp.is_online, rp.is_verified, rp.kyc_status, rp.current_lat, rp.current_lng
         FROM rider_profiles rp
         WHERE rp.user_id = ? LIMIT 1
     ');
@@ -34,15 +35,23 @@ try {
     $rLat = $prof['current_lat'] !== null ? (float)$prof['current_lat'] : null;
     $rLng = $prof['current_lng'] !== null ? (float)$prof['current_lng'] : null;
 
-    $stmt = $pdo->prepare('
+    $eligibleTypes = getEligibleRideVehicleTypes(
+        (string)($prof['vehicle_type'] ?? ''),
+        $prof['vehicle_model'] ?? null
+    );
+    if (empty($eligibleTypes)) {
+        sendResponse(true, 'Nearby ride requests fetched.', ['is_online' => true, 'rides' => []]);
+    }
+    $placeholders = implode(',', array_fill(0, count($eligibleTypes), '?'));
+    $stmt = $pdo->prepare("
         SELECT r.*, u.name AS customer_name, u.phone AS customer_phone
         FROM rides r
         JOIN users u ON r.user_id = u.id
-        WHERE r.status = "searching" AND r.vehicle_type = ?
+        WHERE r.status = 'searching' AND LOWER(r.vehicle_type) IN ($placeholders)
         ORDER BY r.id DESC
         LIMIT 25
-    ');
-    $stmt->execute([$prof['vehicle_type']]);
+    ");
+    $stmt->execute($eligibleTypes);
 
     $rides = [];
     foreach ($stmt->fetchAll() as $row) {
