@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/notification_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -54,6 +55,7 @@ try {
             VALUES (?, ?, ?, "credit", "ride_fare", ?, "success", ?)
         ')->execute([$txnRef, $riderId, $finalFare, $ride['payment_mode'], "Ride {$ride['ride_code']} completed"]);
         $pdo->commit();
+        sendRideReceiptEmail($pdo, $ride, $finalFare);
     } else {
         $pdo->prepare('UPDATE rides SET status = "cancelled", cancel_reason = ?, cancelled_by = "rider", cancelled_at = NOW() WHERE id = ?')
             ->execute([$reason, $rideId]);

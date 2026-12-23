@@ -477,3 +477,60 @@ function sendWelcomeNotification(PDO $pdo, string $role, array $user): void
         }
     }
 }
+
+function sendRideReceiptEmail(PDO $pdo, array $ride, float $finalFare): void
+{
+    $settings = getNotificationSettings($pdo);
+    if (empty($settings['has_smtp_password'])) {
+        return;
+    }
+
+    $userId = (int)($ride['user_id'] ?? 0);
+    if ($userId <= 0) {
+        return;
+    }
+
+    $uStmt = $pdo->prepare('SELECT name, email FROM users WHERE id = ? LIMIT 1');
+    $uStmt->execute([$userId]);
+    $user = $uStmt->fetch();
+    $email = trim((string)($user['email'] ?? ''));
+    $name  = trim((string)($user['name'] ?? 'Customer'));
+    if ($email === '') {
+        return;
+    }
+
+    $rideCode = htmlspecialchars((string)($ride['ride_code'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $pickup   = htmlspecialchars((string)($ride['pickup_address'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $drop     = htmlspecialchars((string)($ride['drop_address'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $distKm   = number_format((float)($ride['distance_km'] ?? 0), 2);
+    $payMode  = strtoupper(htmlspecialchars((string)($ride['payment_mode'] ?? 'CASH'), ENT_QUOTES, 'UTF-8'));
+    $totalStr = number_format($finalFare, 2);
+
+    $subject = "Go Jatra Ride Receipt — #{$rideCode}";
+    $html = "<div style='font-family:Arial,sans-serif;padding:20px;color:#111;max-width:560px'>"
+          . "<h2 style='color:#0F4C3A;margin-bottom:4px'>Go Jatra — Ride Receipt</h2>"
+          . "<p style='color:#555;margin-top:0'>Ride ID: <strong>#{$rideCode}</strong></p>"
+          . "<p>Hi {$name}, thank you for riding with Go Jatra!</p>"
+          . "<table style='width:100%;border-collapse:collapse;margin:14px 0;font-size:14px'>"
+          . "<tr><td style='padding:6px 0;color:#666'>Pickup</td><td style='padding:6px 0;text-align:right'>{$pickup}</td></tr>"
+          . "<tr><td style='padding:6px 0;color:#666'>Drop</td><td style='padding:6px 0;text-align:right'>{$drop}</td></tr>"
+          . "<tr><td style='padding:6px 0;color:#666'>Distance</td><td style='padding:6px 0;text-align:right'>{$distKm} km</td></tr>"
+          . "<tr><td style='padding:6px 0;color:#666'>Payment Mode</td><td style='padding:6px 0;text-align:right'>{$payMode}</td></tr>"
+          . "<tr style='border-top:1px solid #ddd'><td style='padding:10px 0;font-weight:bold'>Total Paid</td>"
+          . "<td style='padding:10px 0;text-align:right;font-weight:bold;color:#0F4C3A'>&#8377;{$totalStr}</td></tr>"
+          . "</table>"
+          . "<p style='font-size:12px;color:#666'>Need help? Contact <strong>care@gojatra.in</strong> or call <strong>9088188440</strong>.</p>"
+          . "</div>";
+
+    $mailRes = sendSmtpEmail($settings, $email, $name, $subject, $html);
+    logNotificationAttempt(
+        $pdo,
+        $userId,
+        'user',
+        'email_receipt',
+        $email,
+        'ride_receipt',
+        $mailRes['sent'] ? 'sent' : 'failed',
+        $mailRes['response'] ?? ($mailRes['reason'] ?? null)
+    );
+}
