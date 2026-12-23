@@ -109,22 +109,45 @@ try {
     $startOtp    = str_pad((string)random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
 
     ensureRidesSchema($pdo);
+    $hasBookingCode = false;
+    try {
+        $hasBookingCode = (bool)$pdo->query("SHOW COLUMNS FROM rides LIKE 'booking_code'")->fetch();
+    } catch (Throwable $ignored) {
+    }
+
     $pdo->beginTransaction();
 
-    $pdo->prepare('
-        INSERT INTO rides
-        (ride_code, user_id, vehicle_type, trip_scope, pickup_address, pickup_lat, pickup_lng,
-         drop_address, drop_lat, drop_lng, distance_km, duration_minutes,
-         base_fare, distance_fare, gst_amount, discount_amount, promo_code,
-         estimated_fare, payment_mode, start_otp, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), ?, ?, ?, "searching")
-    ')->execute([
-        $rideCode, $userId, $vehicleType, $tripScope, $pickupAddress, $pickupLat, $pickupLng,
-        $dropAddress, $dropLat, $dropLng, $route['distance_km'], $route['duration_minutes'],
-        $fare['base_fare'], $fare['distance_fare'], $fare['gst_amount'], $discountAmt,
-        $appliedOffer ? $appliedOffer['code'] : '',
-        $payableFare, $paymentMode, $startOtp,
-    ]);
+    if ($hasBookingCode) {
+        $pdo->prepare('
+            INSERT INTO rides
+            (ride_code, booking_code, user_id, vehicle_type, trip_scope, pickup_address, pickup_lat, pickup_lng,
+             drop_address, drop_lat, drop_lng, distance_km, duration_minutes,
+             base_fare, distance_fare, gst_amount, discount_amount, promo_code,
+             estimated_fare, payment_mode, start_otp, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), ?, ?, ?, "searching")
+        ')->execute([
+            $rideCode, $rideCode, $userId, $vehicleType, $tripScope, $pickupAddress, $pickupLat, $pickupLng,
+            $dropAddress, $dropLat, $dropLng, $route['distance_km'], $route['duration_minutes'],
+            $fare['base_fare'], $fare['distance_fare'], $fare['gst_amount'], $discountAmt,
+            $appliedOffer ? $appliedOffer['code'] : '',
+            $payableFare, $paymentMode, $startOtp,
+        ]);
+    } else {
+        $pdo->prepare('
+            INSERT INTO rides
+            (ride_code, user_id, vehicle_type, trip_scope, pickup_address, pickup_lat, pickup_lng,
+             drop_address, drop_lat, drop_lng, distance_km, duration_minutes,
+             base_fare, distance_fare, gst_amount, discount_amount, promo_code,
+             estimated_fare, payment_mode, start_otp, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), ?, ?, ?, "searching")
+        ')->execute([
+            $rideCode, $userId, $vehicleType, $tripScope, $pickupAddress, $pickupLat, $pickupLng,
+            $dropAddress, $dropLat, $dropLng, $route['distance_km'], $route['duration_minutes'],
+            $fare['base_fare'], $fare['distance_fare'], $fare['gst_amount'], $discountAmt,
+            $appliedOffer ? $appliedOffer['code'] : '',
+            $payableFare, $paymentMode, $startOtp,
+        ]);
+    }
     $rideId = (int)$pdo->lastInsertId();
 
     if ($appliedOffer !== null) {
