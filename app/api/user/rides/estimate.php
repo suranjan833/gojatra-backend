@@ -104,7 +104,6 @@ try {
         }
         $vehicleDistKm   = (float)($vehicleRoute['distance_km'] ?? $distanceKm);
         $vehicleTripMins = max(1, (int)($vehicleRoute['duration_minutes'] ?? ($route['duration_minutes'] ?? 5)));
-        $vehicleEtaMins  = max(2, min(14, (int)ceil($vehicleTripMins / 3)));
 
         $fare = calculateDynamicFare($rule, $vehicleDistKm, $tripScope, $slotInfo);
         $discountAmt = 0.0;
@@ -129,7 +128,8 @@ try {
             'icon_name'             => $rule['icon_name'] ?? 'car',
             'icon_image'            => $rule['icon_image'] ?? null,
             'capacity'              => isset($rule['capacity']) ? (int)$rule['capacity'] : 4,
-            'eta_minutes'           => $vehicleEtaMins,
+            'eta_minutes'           => null,
+            'eta_is_realtime'       => false,
             'trip_duration_minutes' => $vehicleTripMins,
             'time_slot'        => $fare['time_slot'],
             'time_slot_label'  => $fare['time_slot_label'],
