@@ -52,7 +52,8 @@ try {
     $dropZone  = findContainingZone($pdo, $dropLat, $dropLng, true);
     $tripScope = $dropZone !== null ? 'local' : 'outstation';
 
-    $route      = getRouteDistanceAndDuration($pdo, $pickupLat, $pickupLng, $dropLat, $dropLng);
+    $route      = getRouteDistanceAndDuration($pdo, $pickupLat, $pickupLng, $dropLat, $dropLng, 'DRIVE');
+    $routeTwoWheeler = null;
     $distanceKm = (float)$route['distance_km'];
     $slotInfo   = getCurrentTimeSlot();
 
@@ -91,7 +92,21 @@ try {
         $rule['icon_name'] = $cat['icon_name'] ?? 'car';
         $rule['icon_image'] = buildVehicleIconUrl($cat['icon_image'] ?? ($cat['icon_name'] ?? null));
         $rule['capacity'] = (int)($cat['capacity'] ?? 4);
-        $fare = calculateDynamicFare($rule, $distanceKm, $tripScope, $slotInfo);
+        $lowerSlug = strtolower($vSlug);
+        $isTwoWheeler = str_contains($lowerSlug, 'bike') || str_contains($lowerSlug, 'scooty') || str_contains($lowerSlug, 'ev') || str_contains($lowerSlug, 'electric');
+        if ($isTwoWheeler) {
+            if ($routeTwoWheeler === null) {
+                $routeTwoWheeler = getRouteDistanceAndDuration($pdo, $pickupLat, $pickupLng, $dropLat, $dropLng, 'TWO_WHEELER');
+            }
+            $vehicleRoute = $routeTwoWheeler;
+        } else {
+            $vehicleRoute = $route;
+        }
+        $vehicleDistKm   = (float)($vehicleRoute['distance_km'] ?? $distanceKm);
+        $vehicleTripMins = max(1, (int)($vehicleRoute['duration_minutes'] ?? ($route['duration_minutes'] ?? 5)));
+        $vehicleEtaMins  = max(2, min(14, (int)ceil($vehicleTripMins / 3)));
+
+        $fare = calculateDynamicFare($rule, $vehicleDistKm, $tripScope, $slotInfo);
         $discountAmt = 0.0;
         $promoStatus = null;
 
@@ -106,14 +121,16 @@ try {
         }
 
         $finalPayable = max(0.0, round($fare['total_fare'] - $discountAmt, 2));
+
         $vehicles[] = [
-            'vehicle_type'     => $rule['vehicle_type'],
-            'vehicle_name'     => $rule['vehicle_name'] ?? ucfirst($rule['vehicle_type']),
-            'description'      => $rule['vehicle_description'] ?? '',
-            'icon_name'        => $rule['icon_name'] ?? 'car',
-            'icon_image'       => $rule['icon_image'] ?? null,
-            'capacity'         => isset($rule['capacity']) ? (int)$rule['capacity'] : 4,
-            'eta_minutes'      => max(2, min(12, (int)ceil(($route['duration_minutes'] ?? 5) / 3))),
+            'vehicle_type'          => $rule['vehicle_type'],
+            'vehicle_name'          => $rule['vehicle_name'] ?? ucfirst($rule['vehicle_type']),
+            'description'           => $rule['vehicle_description'] ?? '',
+            'icon_name'             => $rule['icon_name'] ?? 'car',
+            'icon_image'            => $rule['icon_image'] ?? null,
+            'capacity'              => isset($rule['capacity']) ? (int)$rule['capacity'] : 4,
+            'eta_minutes'           => $vehicleEtaMins,
+            'trip_duration_minutes' => $vehicleTripMins,
             'time_slot'        => $fare['time_slot'],
             'time_slot_label'  => $fare['time_slot_label'],
             'base_fare'        => $fare['base_fare'],

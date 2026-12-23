@@ -119,12 +119,22 @@ function googleMapsHttpPost(string $url, array $payload, array $headers = []): a
     return $decoded;
 }
 
-function computeGoogleRoute(array $cfg, float $pLat, float $pLng, float $dLat, float $dLng): array
-{
+function computeGoogleRoute(
+    array $cfg,
+    float $pLat,
+    float $pLng,
+    float $dLat,
+    float $dLng,
+    string $travelMode = 'DRIVE'
+): array {
+    $mode = strtoupper(trim($travelMode));
+    if (!in_array($mode, ['DRIVE', 'TWO_WHEELER'], true)) {
+        $mode = 'DRIVE';
+    }
     $payload = [
         'origin'      => ['location' => ['latLng' => ['latitude' => $pLat, 'longitude' => $pLng]]],
         'destination' => ['location' => ['latLng' => ['latitude' => $dLat, 'longitude' => $dLng]]],
-        'travelMode'  => 'DRIVE',
+        'travelMode'  => $mode,
     ];
 
     $res = googleMapsHttpPost(

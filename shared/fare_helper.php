@@ -32,17 +32,22 @@ function getRouteDistanceAndDuration(
     float $pLat,
     float $pLng,
     float $dLat,
-    float $dLng
+    float $dLng,
+    string $travelMode = 'DRIVE'
 ): array {
+    $mode = strtoupper(trim($travelMode));
+    if (!in_array($mode, ['DRIVE', 'TWO_WHEELER'], true)) {
+        $mode = 'DRIVE';
+    }
     $cfg = function_exists('getGoogleMapsConfig') ? getGoogleMapsConfig() : ['api_key' => ''];
     if (!empty($cfg['api_key']) && function_exists('computeGoogleRoute')) {
-        $cacheKey = hash('sha256', sprintf('dir|%.4f,%.4f|%.4f,%.4f', $pLat, $pLng, $dLat, $dLng));
+        $cacheKey = hash('sha256', sprintf('dir|%s|%.4f,%.4f|%.4f,%.4f', $mode, $pLat, $pLng, $dLat, $dLng));
         $cached = mapsCacheGet($pdo, $cacheKey);
         if ($cached !== null) {
             $cached['source'] = 'google_directions_cached';
             return $cached;
         }
-        $routeRes = computeGoogleRoute($cfg, $pLat, $pLng, $dLat, $dLng);
+        $routeRes = computeGoogleRoute($cfg, $pLat, $pLng, $dLat, $dLng, $mode);
         if (!empty($routeRes['ok'])) {
             $route = [
                 'distance_km'      => $routeRes['distance_km'],
