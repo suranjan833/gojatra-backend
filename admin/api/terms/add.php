@@ -23,15 +23,17 @@ if (!empty($errors)) {
     sendResponse(false, 'Validation failed.', null, 422, $errors);
 }
 
-$title   = trim((string)$input['title']);
-$content = trim((string)$input['content']);
+$title    = trim((string)$input['title']);
+$content  = trim((string)$input['content']);
+$audience = normalizeTermsAudience($input['audience'] ?? 'all');
 
 try {
+    ensureTermsAudienceColumn($pdo);
     $stmt = $pdo->prepare('
-        INSERT INTO terms_and_conditions (title, content, created_by)
-        VALUES (?, ?, ?)
+        INSERT INTO terms_and_conditions (title, content, audience, created_by)
+        VALUES (?, ?, ?, ?)
     ');
-    $stmt->execute([$title, $content, $adminId]);
+    $stmt->execute([$title, $content, $audience, $adminId]);
 
     $id = (int)$pdo->lastInsertId();
     $rows = fetchTermsAndConditions($pdo, ['id' => $id]);

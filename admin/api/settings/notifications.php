@@ -33,7 +33,7 @@ if (in_array($method, ['POST', 'PUT'], true)) {
     try {
         $input    = getJsonInput();
         $settings = saveNotificationSettings($pdo, $input);
-        sendResponse(true, 'OTP & WATI integration settings saved.', [
+        sendResponse(true, 'OTP & MSG91 integration settings saved.', [
             'settings' => $settings,
         ]);
     } catch (PDOException $e) {

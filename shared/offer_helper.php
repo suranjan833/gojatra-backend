@@ -63,9 +63,12 @@ function offerMatchesVehicleType(string $offerVehicle, ?string $selectedVehicle)
         return false;
     }
 
+    $cabFamily = [
+        'cab', 'go_cab', 'go_mini', 'go_mini_non_ac', 'go_ac',
+        'go_sedan', 'go_premier', 'intercity', 'corporate', 'corporate_ride',
+    ];
     if ($offerV === 'cab' || $offerV === 'go_cab') {
-        return $selectedV === 'cab'
-            || $selectedV === 'go_cab'
+        return in_array($selectedV, $cabFamily, true)
             || str_starts_with($selectedV, 'cab_')
             || str_starts_with($selectedV, 'go_cab_');
     }
@@ -133,7 +136,9 @@ function checkOfferEligibility(
 function formatOfferRow(array $row, ?float $price = null, ?array $eligibility = null): array
 {
     $now = time();
-    $isExpired = !empty($row['expires_at']) && strtotime($row['expires_at']) <= $now;
+    $totalLim = isset($row['total_usage_limit']) && $row['total_usage_limit'] !== null ? (int)$row['total_usage_limit'] : null;
+    $isLimitReached = $totalLim !== null && $totalLim > 0 && (int)$row['used_count'] >= $totalLim;
+    $isExpired = (!empty($row['expires_at']) && strtotime($row['expires_at']) <= $now) || $isLimitReached;
     $isScheduled = !empty($row['starts_at']) && strtotime($row['starts_at']) > $now;
     if (($row['status'] ?? 'inactive') === 'inactive') {
         $effectiveStatus = 'inactive';
@@ -218,6 +223,7 @@ function handleOfferList(PDO $pdo, string $role): void
               AND target_role IN (?, "all")
               AND (starts_at IS NULL OR starts_at <= NOW())
               AND (expires_at IS NULL OR expires_at > NOW())
+              AND (total_usage_limit IS NULL OR total_usage_limit = 0 OR used_count < total_usage_limit)
             ORDER BY id DESC
         ');
         $stmt->execute([$role]);

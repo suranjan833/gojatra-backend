@@ -13,7 +13,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
-    $terms = fetchTermsAndConditions($pdo, $_GET);
+    $query = $_GET;
+    if (empty($query['audience']) && empty($query['id'])) {
+        $query['audience'] = 'user';
+    }
+    $terms = fetchTermsAndConditions($pdo, $query);
     sendResponse(true, 'Terms and conditions fetched successfully.', $terms);
 } catch (PDOException $e) {
     sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);

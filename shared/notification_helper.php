@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared Helper for WATI WhatsApp OTP, Dev OTP Toggle, and Welcome Notifications
+ * Shared Helper for MSG91 SMS OTP, Dev OTP Toggle, and Welcome Notifications
  */
 
 function ensureNotificationTables(PDO $pdo): void
@@ -8,17 +8,48 @@ function ensureNotificationTables(PDO $pdo): void
     $pdo->exec("
         CREATE TABLE IF NOT EXISTS platform_integration_settings (
             id INT PRIMARY KEY DEFAULT 1,
-            otp_mode ENUM('dev', 'wati') NOT NULL DEFAULT 'dev',
-            wati_api_url VARCHAR(255) DEFAULT '',
-            wati_api_token TEXT DEFAULT NULL,
-            wati_otp_template VARCHAR(120) DEFAULT 'gojatra_otp',
-            wati_welcome_user_template VARCHAR(120) DEFAULT 'welcome_customer',
-            wati_welcome_rider_template VARCHAR(120) DEFAULT 'welcome_captain',
+            otp_mode VARCHAR(20) NOT NULL DEFAULT 'dev',
+            msg91_auth_key TEXT DEFAULT NULL,
+            msg91_otp_template_id VARCHAR(120) DEFAULT '',
+            msg91_sender_id VARCHAR(20) DEFAULT 'GOJTRA',
+            msg91_welcome_user_template_id VARCHAR(120) DEFAULT '',
+            msg91_welcome_rider_template_id VARCHAR(120) DEFAULT '',
+            smtp_host VARCHAR(160) DEFAULT 'mail.gojatra.in',
+            smtp_port INT NOT NULL DEFAULT 465,
+            smtp_username VARCHAR(160) DEFAULT 'care@gojatra.in',
+            smtp_password TEXT DEFAULT NULL,
+            smtp_from_name VARCHAR(120) DEFAULT 'Go Jatra',
             welcome_push_enabled TINYINT(1) NOT NULL DEFAULT 1,
             welcome_email_enabled TINYINT(1) NOT NULL DEFAULT 1,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+
+    // Safe migration if table was created earlier with WATI columns
+    try {
+        $cols = $pdo->query('SHOW COLUMNS FROM platform_integration_settings')->fetchAll(PDO::FETCH_COLUMN);
+        if (in_array('otp_mode', $cols, true)) {
+            $pdo->exec("ALTER TABLE platform_integration_settings MODIFY COLUMN otp_mode VARCHAR(20) NOT NULL DEFAULT 'dev'");
+        }
+        $addCols = [
+            'msg91_auth_key'                  => 'TEXT DEFAULT NULL',
+            'msg91_otp_template_id'           => "VARCHAR(120) DEFAULT ''",
+            'msg91_sender_id'                 => "VARCHAR(20) DEFAULT 'GOJTRA'",
+            'msg91_welcome_user_template_id'  => "VARCHAR(120) DEFAULT ''",
+            'msg91_welcome_rider_template_id' => "VARCHAR(120) DEFAULT ''",
+            'smtp_host'                       => "VARCHAR(160) DEFAULT 'mail.gojatra.in'",
+            'smtp_port'                       => 'INT NOT NULL DEFAULT 465',
+            'smtp_username'                   => "VARCHAR(160) DEFAULT 'care@gojatra.in'",
+            'smtp_password'                   => 'TEXT DEFAULT NULL',
+            'smtp_from_name'                  => "VARCHAR(120) DEFAULT 'Go Jatra'",
+        ];
+        foreach ($addCols as $col => $def) {
+            if (!in_array($col, $cols, true)) {
+                $pdo->exec("ALTER TABLE platform_integration_settings ADD COLUMN {$col} {$def}");
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
 
     $pdo->exec("
         INSERT IGNORE INTO platform_integration_settings (id, otp_mode) VALUES (1, 'dev')
@@ -47,30 +78,44 @@ function getNotificationSettings(PDO $pdo): array
     $row = $pdo->query('SELECT * FROM platform_integration_settings WHERE id = 1 LIMIT 1')->fetch();
     if (!$row) {
         return [
-            'otp_mode'                     => 'dev',
-            'wati_api_url'                 => '',
-            'wati_api_token'               => '',
-            'has_wati_token'               => false,
-            'wati_otp_template'            => 'gojatra_otp',
-            'wati_welcome_user_template'   => 'welcome_customer',
-            'wati_welcome_rider_template'  => 'welcome_captain',
-            'welcome_push_enabled'         => true,
-            'welcome_email_enabled'        => true,
+            'otp_mode'                        => 'dev',
+            'msg91_auth_key'                  => '',
+            'has_msg91_key'                   => false,
+            'msg91_otp_template_id'           => '',
+            'msg91_sender_id'                 => 'GOJTRA',
+            'msg91_welcome_user_template_id'  => '',
+            'msg91_welcome_rider_template_id' => '',
+            'smtp_host'                       => 'mail.gojatra.in',
+            'smtp_port'                       => 465,
+            'smtp_username'                   => 'care@gojatra.in',
+            'smtp_password'                   => '',
+            'has_smtp_password'               => false,
+            'smtp_from_name'                  => 'Go Jatra',
+            'welcome_push_enabled'            => true,
+            'welcome_email_enabled'           => true,
         ];
     }
 
-    $token = trim((string)($row['wati_api_token'] ?? ''));
+    $authKey  = trim((string)($row['msg91_auth_key'] ?? ''));
+    $smtpPass = trim((string)($row['smtp_password'] ?? ''));
+    $mode     = strtolower(trim((string)($row['otp_mode'] ?? 'dev')));
     return [
-        'otp_mode'                     => ($row['otp_mode'] ?? 'dev') === 'wati' ? 'wati' : 'dev',
-        'wati_api_url'                 => (string)($row['wati_api_url'] ?? ''),
-        'wati_api_token'               => $token,
-        'has_wati_token'               => $token !== '',
-        'wati_otp_template'            => (string)($row['wati_otp_template'] ?: 'gojatra_otp'),
-        'wati_welcome_user_template'   => (string)($row['wati_welcome_user_template'] ?: 'welcome_customer'),
-        'wati_welcome_rider_template'  => (string)($row['wati_welcome_rider_template'] ?: 'welcome_captain'),
-        'welcome_push_enabled'         => (bool)($row['welcome_push_enabled'] ?? 1),
-        'welcome_email_enabled'        => (bool)($row['welcome_email_enabled'] ?? 1),
-        'updated_at'                   => $row['updated_at'] ?? null,
+        'otp_mode'                        => $mode === 'msg91' ? 'msg91' : 'dev',
+        'msg91_auth_key'                  => $authKey,
+        'has_msg91_key'                   => $authKey !== '',
+        'msg91_otp_template_id'           => (string)($row['msg91_otp_template_id'] ?? ''),
+        'msg91_sender_id'                 => (string)(($row['msg91_sender_id'] ?? '') ?: 'GOJTRA'),
+        'msg91_welcome_user_template_id'  => (string)($row['msg91_welcome_user_template_id'] ?? ''),
+        'msg91_welcome_rider_template_id' => (string)($row['msg91_welcome_rider_template_id'] ?? ''),
+        'smtp_host'                       => (string)(($row['smtp_host'] ?? '') ?: 'mail.gojatra.in'),
+        'smtp_port'                       => (int)(($row['smtp_port'] ?? 465) ?: 465),
+        'smtp_username'                   => (string)(($row['smtp_username'] ?? '') ?: 'care@gojatra.in'),
+        'smtp_password'                   => $smtpPass,
+        'has_smtp_password'               => $smtpPass !== '',
+        'smtp_from_name'                  => (string)(($row['smtp_from_name'] ?? '') ?: 'Go Jatra'),
+        'welcome_push_enabled'            => (bool)($row['welcome_push_enabled'] ?? 1),
+        'welcome_email_enabled'           => (bool)($row['welcome_email_enabled'] ?? 1),
+        'updated_at'                      => $row['updated_at'] ?? null,
     ];
 }
 
@@ -80,39 +125,79 @@ function saveNotificationSettings(PDO $pdo, array $input): array
     $current = getNotificationSettings($pdo);
 
     $otpMode = strtolower(trim((string)($input['otp_mode'] ?? $current['otp_mode'])));
-    if (!in_array($otpMode, ['dev', 'wati'], true)) {
+    if (!in_array($otpMode, ['dev', 'msg91'], true)) {
         $otpMode = 'dev';
     }
 
-    $watiUrl   = array_key_exists('wati_api_url', $input)
-        ? trim((string)$input['wati_api_url'])
-        : $current['wati_api_url'];
-    $watiToken = array_key_exists('wati_api_token', $input)
-        ? trim((string)$input['wati_api_token'])
-        : $current['wati_api_token'];
-    $otpTpl    = trim((string)($input['wati_otp_template'] ?? $current['wati_otp_template'])) ?: 'gojatra_otp';
-    $userTpl   = trim((string)($input['wati_welcome_user_template'] ?? $current['wati_welcome_user_template'])) ?: 'welcome_customer';
-    $riderTpl  = trim((string)($input['wati_welcome_rider_template'] ?? $current['wati_welcome_rider_template'])) ?: 'welcome_captain';
-    $pushOn    = array_key_exists('welcome_push_enabled', $input)
+    $authKey  = array_key_exists('msg91_auth_key', $input)
+        ? trim((string)$input['msg91_auth_key'])
+        : $current['msg91_auth_key'];
+    $otpTpl   = array_key_exists('msg91_otp_template_id', $input)
+        ? trim((string)$input['msg91_otp_template_id'])
+        : $current['msg91_otp_template_id'];
+    $senderId = array_key_exists('msg91_sender_id', $input)
+        ? (strtoupper(trim((string)$input['msg91_sender_id'])) ?: 'GOJTRA')
+        : $current['msg91_sender_id'];
+    $userTpl  = array_key_exists('msg91_welcome_user_template_id', $input)
+        ? trim((string)$input['msg91_welcome_user_template_id'])
+        : $current['msg91_welcome_user_template_id'];
+    $riderTpl = array_key_exists('msg91_welcome_rider_template_id', $input)
+        ? trim((string)$input['msg91_welcome_rider_template_id'])
+        : $current['msg91_welcome_rider_template_id'];
+    $smtpHost = array_key_exists('smtp_host', $input)
+        ? (trim((string)$input['smtp_host']) ?: 'mail.gojatra.in')
+        : $current['smtp_host'];
+    $smtpPort = array_key_exists('smtp_port', $input)
+        ? max(1, (int)$input['smtp_port'])
+        : (int)$current['smtp_port'];
+    $smtpUser = array_key_exists('smtp_username', $input)
+        ? (trim((string)$input['smtp_username']) ?: 'care@gojatra.in')
+        : $current['smtp_username'];
+    $smtpPass = array_key_exists('smtp_password', $input)
+        ? trim((string)$input['smtp_password'])
+        : $current['smtp_password'];
+    $smtpFrom = array_key_exists('smtp_from_name', $input)
+        ? (trim((string)$input['smtp_from_name']) ?: 'Go Jatra')
+        : $current['smtp_from_name'];
+    $pushOn   = array_key_exists('welcome_push_enabled', $input)
         ? (int)filter_var($input['welcome_push_enabled'], FILTER_VALIDATE_BOOLEAN)
         : (int)$current['welcome_push_enabled'];
-    $emailOn   = array_key_exists('welcome_email_enabled', $input)
+    $emailOn  = array_key_exists('welcome_email_enabled', $input)
         ? (int)filter_var($input['welcome_email_enabled'], FILTER_VALIDATE_BOOLEAN)
         : (int)$current['welcome_email_enabled'];
 
     $stmt = $pdo->prepare('
         UPDATE platform_integration_settings
         SET otp_mode = ?,
-            wati_api_url = ?,
-            wati_api_token = ?,
-            wati_otp_template = ?,
-            wati_welcome_user_template = ?,
-            wati_welcome_rider_template = ?,
+            msg91_auth_key = ?,
+            msg91_otp_template_id = ?,
+            msg91_sender_id = ?,
+            msg91_welcome_user_template_id = ?,
+            msg91_welcome_rider_template_id = ?,
+            smtp_host = ?,
+            smtp_port = ?,
+            smtp_username = ?,
+            smtp_password = ?,
+            smtp_from_name = ?,
             welcome_push_enabled = ?,
             welcome_email_enabled = ?
         WHERE id = 1
     ');
-    $stmt->execute([$otpMode, $watiUrl, $watiToken, $otpTpl, $userTpl, $riderTpl, $pushOn, $emailOn]);
+    $stmt->execute([
+        $otpMode,
+        $authKey,
+        $otpTpl,
+        $senderId,
+        $userTpl,
+        $riderTpl,
+        $smtpHost,
+        $smtpPort,
+        $smtpUser,
+        $smtpPass,
+        $smtpFrom,
+        $pushOn,
+        $emailOn,
+    ]);
 
     return getNotificationSettings($pdo);
 }
@@ -138,25 +223,30 @@ function logNotificationAttempt(
     }
 }
 
-function sendWatiTemplateMessage(array $settings, string $phone, string $templateName, array $params = []): array
+function formatIndianMobileForMsg91(string $phone): string
 {
-    $baseUrl = rtrim((string)($settings['wati_api_url'] ?? ''), '/');
-    $token   = trim((string)($settings['wati_api_token'] ?? ''));
-
-    if ($baseUrl === '' || $token === '' || !function_exists('curl_init')) {
-        return ['sent' => false, 'reason' => 'WATI credentials not configured'];
-    }
-
     $digits = preg_replace('/\D+/', '', $phone);
     if (strlen($digits) === 10) {
-        $digits = '91' . $digits;
+        return '91' . $digits;
+    }
+    return $digits;
+}
+
+function sendMsg91Otp(array $settings, string $phone, string $otp): array
+{
+    $authKey    = trim((string)($settings['msg91_auth_key'] ?? ''));
+    $templateId = trim((string)($settings['msg91_otp_template_id'] ?? ''));
+
+    if ($authKey === '' || $templateId === '' || !function_exists('curl_init')) {
+        return ['sent' => false, 'reason' => 'MSG91 authkey or OTP template_id not configured'];
     }
 
-    $endpoint = $baseUrl . '/api/v1/sendTemplateMessage?whatsappNumber=' . urlencode($digits);
-    $payload = json_encode([
-        'template_name'  => $templateName,
-        'broadcast_name' => 'gojatra_' . date('YmdHis'),
-        'parameters'     => $params,
+    $mobile   = formatIndianMobileForMsg91($phone);
+    $endpoint = 'https://control.msg91.com/api/v5/otp';
+    $payload  = json_encode([
+        'template_id' => $templateId,
+        'mobile'      => $mobile,
+        'otp'         => $otp,
     ]);
 
     $ch = curl_init($endpoint);
@@ -167,7 +257,7 @@ function sendWatiTemplateMessage(array $settings, string $phone, string $templat
         CURLOPT_TIMEOUT        => 8,
         CURLOPT_HTTPHEADER     => [
             'Content-Type: application/json',
-            'Authorization: Bearer ' . $token,
+            'authkey: ' . $authKey,
         ],
     ]);
     $raw  = curl_exec($ch);
@@ -175,7 +265,50 @@ function sendWatiTemplateMessage(array $settings, string $phone, string $templat
     $err  = curl_error($ch);
     curl_close($ch);
 
-    $ok = ($err === '' && $code >= 200 && $code < 300);
+    $decoded = json_decode((string)$raw, true);
+    $ok = ($err === '' && $code >= 200 && $code < 300 && (($decoded['type'] ?? '') !== 'error'));
+    return [
+        'sent'     => $ok,
+        'http'     => $code,
+        'response' => $err !== '' ? $err : substr((string)$raw, 0, 500),
+    ];
+}
+
+function sendMsg91FlowSms(array $settings, string $phone, string $templateId, array $vars = []): array
+{
+    $authKey = trim((string)($settings['msg91_auth_key'] ?? ''));
+    if ($authKey === '' || $templateId === '' || !function_exists('curl_init')) {
+        return ['sent' => false, 'reason' => 'MSG91 authkey or flow template_id not configured'];
+    }
+
+    $mobile   = formatIndianMobileForMsg91($phone);
+    $endpoint = 'https://control.msg91.com/api/v5/flow/';
+    $payload  = json_encode([
+        'template_id' => $templateId,
+        'short_url'   => '0',
+        'recipients'  => [
+            array_merge(['mobiles' => $mobile], $vars),
+        ],
+    ]);
+
+    $ch = curl_init($endpoint);
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $payload,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 8,
+        CURLOPT_HTTPHEADER     => [
+            'Content-Type: application/json',
+            'authkey: ' . $authKey,
+        ],
+    ]);
+    $raw  = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err  = curl_error($ch);
+    curl_close($ch);
+
+    $decoded = json_decode((string)$raw, true);
+    $ok = ($err === '' && $code >= 200 && $code < 300 && (($decoded['type'] ?? '') !== 'error'));
     return [
         'sent'     => $ok,
         'http'     => $code,
@@ -188,28 +321,101 @@ function dispatchOtpMessage(PDO $pdo, string $phone, string $otp, string $role =
     $settings = getNotificationSettings($pdo);
     $mode     = $settings['otp_mode'];
 
-    if ($mode === 'wati' && $settings['has_wati_token'] && $settings['wati_api_url'] !== '') {
-        $tpl = $settings['wati_otp_template'] ?: 'gojatra_otp';
-        $res = sendWatiTemplateMessage($settings, $phone, $tpl, [
-            ['name' => '1', 'value' => $otp],
-        ]);
+    if ($mode === 'msg91' && $settings['has_msg91_key'] && $settings['msg91_otp_template_id'] !== '') {
+        $tpl = $settings['msg91_otp_template_id'];
+        $res = sendMsg91Otp($settings, $phone, $otp);
         logNotificationAttempt(
             $pdo,
             null,
             $role,
-            'wati_otp',
+            'msg91_otp',
             $phone,
             $tpl,
             $res['sent'] ? 'sent' : 'failed',
             $res['response'] ?? ($res['reason'] ?? null)
         );
         if ($res['sent']) {
-            return ['mode' => 'wati', 'expose_dev_otp' => false, 'sent' => true];
+            return ['mode' => 'msg91', 'expose_dev_otp' => false, 'sent' => true];
         }
     }
 
     logNotificationAttempt($pdo, null, $role, 'dev_otp', $phone, null, 'dev_mode', 'OTP returned in dev payload');
     return ['mode' => 'dev', 'expose_dev_otp' => true, 'sent' => true];
+}
+
+function sendSmtpEmail(array $settings, string $toEmail, string $toName, string $subject, string $htmlBody): array
+{
+    $host = trim((string)($settings['smtp_host'] ?? 'mail.gojatra.in'));
+    $port = (int)($settings['smtp_port'] ?? 465);
+    $user = trim((string)($settings['smtp_username'] ?? 'care@gojatra.in'));
+    $pass = (string)($settings['smtp_password'] ?? '');
+    $fromName = trim((string)($settings['smtp_from_name'] ?? 'Go Jatra')) ?: 'Go Jatra';
+
+    if ($host === '' || $user === '' || $pass === '') {
+        return ['sent' => false, 'reason' => 'SMTP password or credentials not configured'];
+    }
+
+    $transport = ($port === 465 ? 'ssl://' : 'tcp://') . $host . ':' . $port;
+    $errno = 0;
+    $errstr = '';
+    $sock = @stream_socket_client($transport, $errno, $errstr, 10);
+    if (!$sock) {
+        return ['sent' => false, 'reason' => "SMTP connect failed: {$errstr} ({$errno})"];
+    }
+
+    stream_set_timeout($sock, 10);
+    $read = function () use ($sock): string {
+        $data = '';
+        while (($line = fgets($sock, 515)) !== false) {
+            $data .= $line;
+            if (isset($line[3]) && $line[3] === ' ') break;
+        }
+        return $data;
+    };
+    $cmd = function (string $command) use ($sock, $read): string {
+        fwrite($sock, $command . "\r\n");
+        return $read();
+    };
+
+    try {
+        $read();
+        $ehlo = $cmd('EHLO ' . ($_SERVER['HTTP_HOST'] ?? 'gojatra.in'));
+        if ($port === 587 && stripos($ehlo, 'STARTTLS') !== false) {
+            $cmd('STARTTLS');
+            stream_socket_enable_crypto($sock, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+            $cmd('EHLO ' . ($_SERVER['HTTP_HOST'] ?? 'gojatra.in'));
+        }
+
+        $cmd('AUTH LOGIN');
+        $cmd(base64_encode($user));
+        $authResp = $cmd(base64_encode($pass));
+        if (!str_starts_with(trim($authResp), '235')) {
+            fclose($sock);
+            return ['sent' => false, 'reason' => 'SMTP auth failed: ' . trim($authResp)];
+        }
+
+        $cmd("MAIL FROM:<{$user}>");
+        $cmd("RCPT TO:<{$toEmail}>");
+        $cmd('DATA');
+
+        $headers = [
+            "From: {$fromName} <{$user}>",
+            "To: {$toName} <{$toEmail}>",
+            'Subject: =?UTF-8?B?' . base64_encode($subject) . '?=',
+            'MIME-Version: 1.0',
+            'Content-Type: text/html; charset=UTF-8',
+        ];
+        $safeBody = str_replace("\r\n.", "\r\n..", $htmlBody);
+        $dataResp = $cmd(implode("\r\n", $headers) . "\r\n\r\n" . $safeBody . "\r\n.");
+        $cmd('QUIT');
+        fclose($sock);
+
+        $ok = str_starts_with(trim($dataResp), '250');
+        return ['sent' => $ok, 'response' => trim($dataResp)];
+    } catch (Throwable $e) {
+        @fclose($sock);
+        return ['sent' => false, 'reason' => $e->getMessage()];
+    }
 }
 
 function sendWelcomeNotification(PDO $pdo, string $role, array $user): void
@@ -222,25 +428,23 @@ function sendWelcomeNotification(PDO $pdo, string $role, array $user): void
 
     if ($phone !== '') {
         $tpl = $role === 'rider'
-            ? ($settings['wati_welcome_rider_template'] ?: 'welcome_captain')
-            : ($settings['wati_welcome_user_template'] ?: 'welcome_customer');
+            ? $settings['msg91_welcome_rider_template_id']
+            : $settings['msg91_welcome_user_template_id'];
 
-        if ($settings['has_wati_token'] && $settings['wati_api_url'] !== '') {
-            $res = sendWatiTemplateMessage($settings, $phone, $tpl, [
-                ['name' => 'name', 'value' => $name],
-            ]);
+        if ($settings['has_msg91_key'] && $tpl !== '') {
+            $res = sendMsg91FlowSms($settings, $phone, $tpl, ['name' => $name]);
             logNotificationAttempt(
                 $pdo,
                 $userId,
                 $role,
-                'wati_welcome',
+                'msg91_welcome',
                 $phone,
                 $tpl,
                 $res['sent'] ? 'sent' : 'failed',
                 $res['response'] ?? null
             );
         } else {
-            logNotificationAttempt($pdo, $userId, $role, 'wati_welcome', $phone, $tpl, 'queued_no_key', 'Waiting for WATI API key');
+            logNotificationAttempt($pdo, $userId, $role, 'msg91_welcome', $phone, $tpl ?: null, 'queued_no_key', 'Waiting for MSG91 key/template');
         }
     }
 
@@ -248,6 +452,28 @@ function sendWelcomeNotification(PDO $pdo, string $role, array $user): void
         logNotificationAttempt($pdo, $userId, $role, 'push_welcome', $phone ?: (string)$userId, 'welcome_push', 'ready', "Welcome to Go Jatra, {$name}!");
     }
     if ($settings['welcome_email_enabled'] && $email !== '') {
-        logNotificationAttempt($pdo, $userId, $role, 'email_welcome', $email, 'welcome_email', 'ready', "Welcome to Go Jatra, {$name}!");
+        if (!empty($settings['has_smtp_password'])) {
+            $roleLabel = $role === 'rider' ? 'Captain' : 'Rider';
+            $subject   = "Welcome to Go Jatra, {$name}!";
+            $html      = "<div style='font-family:Arial,sans-serif;padding:20px;color:#111'>"
+                       . "<h2 style='color:#0F4C3A'>Welcome to Go Jatra!</h2>"
+                       . "<p>Hi {$name},</p>"
+                       . "<p>Thank you for registering as a Go Jatra {$roleLabel}. Your account is now active.</p>"
+                       . "<p>For any support, reach us at <strong>care@gojatra.in</strong> or call <strong>9088188440</strong>.</p>"
+                       . "<p>Team Go Jatra</p></div>";
+            $mailRes = sendSmtpEmail($settings, $email, $name, $subject, $html);
+            logNotificationAttempt(
+                $pdo,
+                $userId,
+                $role,
+                'email_welcome',
+                $email,
+                'welcome_email',
+                $mailRes['sent'] ? 'sent' : 'failed',
+                $mailRes['response'] ?? ($mailRes['reason'] ?? null)
+            );
+        } else {
+            logNotificationAttempt($pdo, $userId, $role, 'email_welcome', $email, 'welcome_email', 'queued_no_smtp_pass', 'Waiting for care@gojatra.in SMTP password');
+        }
     }
 }

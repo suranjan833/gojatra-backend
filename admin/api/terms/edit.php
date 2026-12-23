@@ -40,12 +40,17 @@ if (isset($input['content'])) {
     $fields[] = 'content = ?';
     $params[] = trim((string)$input['content']);
 }
+if (isset($input['audience'])) {
+    $fields[] = 'audience = ?';
+    $params[] = normalizeTermsAudience((string)$input['audience']);
+}
 
 if (empty($fields)) {
-    sendResponse(false, 'Provide at least title or content to update.', null, 400);
+    sendResponse(false, 'Provide at least title, content, or audience to update.', null, 400);
 }
 
 try {
+    ensureTermsAudienceColumn($pdo);
     $check = $pdo->prepare('SELECT id FROM terms_and_conditions WHERE id = ? LIMIT 1');
     $check->execute([$id]);
     if (!$check->fetch()) {
