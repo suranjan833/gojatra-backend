@@ -222,7 +222,7 @@ function resolveFareRule(PDO $pdo, string $vehicleType, ?string $city = null, ?i
 
     $baseSql = '
         SELECT fr.*, vc.name AS vehicle_name, vc.description AS vehicle_description,
-               vc.icon_name, vc.icon_image, vc.capacity, vc.is_coming_soon
+               vc.icon_name, vc.capacity, vc.is_coming_soon
         FROM fare_rules fr
         LEFT JOIN vehicle_categories vc ON LOWER(fr.vehicle_type) = LOWER(vc.slug)
         WHERE LOWER(fr.vehicle_type) = ? AND fr.is_active = 1
