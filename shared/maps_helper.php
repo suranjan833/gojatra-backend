@@ -132,9 +132,10 @@ function computeGoogleRoute(
         $mode = 'DRIVE';
     }
     $payload = [
-        'origin'      => ['location' => ['latLng' => ['latitude' => $pLat, 'longitude' => $pLng]]],
-        'destination' => ['location' => ['latLng' => ['latitude' => $dLat, 'longitude' => $dLng]]],
-        'travelMode'  => $mode,
+        'origin'            => ['location' => ['latLng' => ['latitude' => $pLat, 'longitude' => $pLng]]],
+        'destination'       => ['location' => ['latLng' => ['latitude' => $dLat, 'longitude' => $dLng]]],
+        'travelMode'        => $mode,
+        'routingPreference' => 'TRAFFIC_AWARE',
     ];
 
     $res = googleMapsHttpPost(
