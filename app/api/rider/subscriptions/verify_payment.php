@@ -4,6 +4,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/cashfree_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -104,11 +105,28 @@ try {
         ]);
     }
 
+    $riderCity = '';
+    try {
+        $locStmt = $pdo->prepare('SELECT current_lat, current_lng FROM rider_profiles WHERE user_id = ? LIMIT 1');
+        $locStmt->execute([$riderId]);
+        $loc = $locStmt->fetch();
+        if ($loc && !empty($loc['current_lat']) && !empty($loc['current_lng'])) {
+            $z = findContainingZone($pdo, (float)$loc['current_lat'], (float)$loc['current_lng'], true);
+            if ($z && !empty($z['city'])) {
+                $riderCity = (string)$z['city'];
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+
     $window = computeRiderSubscriptionWindow(
         $pdo,
         $riderId,
         (int)$plan['duration_value'],
-        (string)$plan['duration_unit']
+        (string)$plan['duration_unit'],
+        null,
+        null,
+        $riderCity
     );
     $startsAt  = $window['starts_at'];
     $expiresAt = $window['expires_at'];
@@ -134,7 +152,7 @@ try {
 
     $pdo->commit();
 
-    $subState = getRiderSubscriptionState($pdo, $riderId);
+    $subState = getRiderSubscriptionState($pdo, $riderId, $riderCity);
     $msg = $isQueued
         ? 'Payment verified & pass queued onto your active subscription!'
         : 'Payment verified & subscription activated successfully.';
@@ -143,11 +161,15 @@ try {
         'order_id'                => $orderId,
         'cf_payment_id'           => $cfPaymentId,
         'is_subscribed'           => true,
+        'is_free_trial_active'    => !empty($subState['is_free_trial_active']),
+        'trial_status'            => $subState['trial_status'] ?? null,
         'is_queued'               => $isQueued,
         'purchased_subscription'  => $activated,
         'active_subscription'     => $subState['active_subscription'],
         'queued_subscriptions'    => $subState['queued_subscriptions'],
         'queued_count'            => $subState['queued_count'],
+        'max_queued_passes'       => $subState['max_queued_passes'] ?? MAX_QUEUED_SUBSCRIPTIONS,
+        'can_queue_more'          => $subState['can_queue_more'] ?? true,
         'overall_expires_at'      => $subState['overall_expires_at'],
         'total_remaining_seconds' => $subState['total_remaining_seconds'],
         'total_remaining_days'    => $subState['total_remaining_days'],

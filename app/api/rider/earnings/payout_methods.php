@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/earnings_helper.php';
+require_once __DIR__ . '/../../../../shared/wallet_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -14,12 +15,11 @@ $method    = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
     try {
-        $walletStmt = $pdo->prepare('SELECT COALESCE(balance, 0.00) FROM wallets WHERE user_id = ? LIMIT 1');
-        $walletStmt->execute([$riderId]);
-        $balance = (float)($walletStmt->fetchColumn() ?: 0.00);
+        $bd = getWalletBreakdown($pdo, $riderId, 'rider');
 
         sendResponse(true, 'Payout details fetched.', [
-            'withdrawable_balance' => round($balance, 2),
+            'wallet_balance'       => $bd['balance'],
+            'withdrawable_balance' => $bd['withdrawable_balance'],
             'payout_account'       => getRiderPayoutAccount($pdo, $riderId),
             'withdrawals'          => getRiderWithdrawals($pdo, $riderId, 20),
         ]);

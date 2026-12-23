@@ -38,6 +38,8 @@ try {
         'active_subscription'     => $subState['active_subscription'],
         'queued_subscriptions'    => $subState['queued_subscriptions'],
         'queued_count'            => $subState['queued_count'],
+        'max_queued_passes'       => $subState['max_queued_passes'] ?? MAX_QUEUED_SUBSCRIPTIONS,
+        'can_queue_more'          => $subState['can_queue_more'] ?? true,
         'overall_expires_at'      => $subState['overall_expires_at'],
         'total_remaining_seconds' => $subState['total_remaining_seconds'],
         'total_remaining_days'    => $subState['total_remaining_days'],

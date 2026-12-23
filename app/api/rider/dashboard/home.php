@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../shared/rider_helper.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
 require_once __DIR__ . '/../../../../shared/review_helper.php';
+require_once __DIR__ . '/../../../../shared/wallet_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -146,6 +147,65 @@ if ($method === 'GET') {
     } catch (Throwable $ignored) {
     }
 
+    $walletBd = getWalletBreakdown($pdo, $riderId, 'rider');
+
+    $trips = [];
+    $cancellationRate = 0.0;
+    try {
+        ensureReviewSchema($pdo);
+        $trStmt = $pdo->prepare('
+            SELECT r.*, u.name AS customer_name, COALESCE(u.rating, 5.00) AS customer_rating,
+                   vc.name AS vehicle_name,
+                   rev.user_rating_for_rider AS trip_rating
+            FROM rides r
+            LEFT JOIN users u ON r.user_id = u.id
+            LEFT JOIN vehicle_categories vc ON r.vehicle_type = vc.slug
+            LEFT JOIN ride_reviews rev ON rev.ride_id = r.id
+            WHERE r.rider_id = ? AND r.status IN ("completed", "cancelled")
+            ORDER BY r.id DESC
+            LIMIT 50
+        ');
+        $trStmt->execute([$riderId]);
+        $riderCancelCount = 0;
+        $totalHistoryCount = 0;
+        foreach ($trStmt->fetchAll() as $tr) {
+            $totalHistoryCount++;
+            $rawStatus = strtolower((string)($tr['status'] ?? 'completed'));
+            $cancelledBy = strtolower((string)($tr['cancelled_by'] ?? ''));
+            if ($rawStatus === 'cancelled') {
+                $mappedStatus = ($cancelledBy === 'rider') ? 'cancelled_by_captain' : 'cancelled_by_passenger';
+                if ($cancelledBy === 'rider') {
+                    $riderCancelCount++;
+                }
+            } else {
+                $mappedStatus = 'completed';
+            }
+            $fareAmt = (float)($tr['final_fare'] ?? $tr['estimated_fare'] ?? 0);
+            $trips[] = [
+                'id'                => (string)($tr['ride_code'] ?: ('#' . $tr['id'])),
+                'passenger_name'    => (string)($tr['customer_name'] ?? 'Passenger'),
+                'service_type'      => (string)($tr['vehicle_name'] ?: ucwords(str_replace('_', ' ', (string)($tr['vehicle_type'] ?? 'Go Bike')))),
+                'pickup_address'    => (string)($tr['pickup_address'] ?? ''),
+                'drop_address'      => (string)($tr['drop_address'] ?? ''),
+                'trip_distance_km'  => (float)($tr['distance_km'] ?? 0),
+                'trip_duration_min' => (int)($tr['duration_minutes'] ?? 0),
+                'total_fare'        => $mappedStatus === 'completed' ? $fareAmt : 0.0,
+                'captain_payout'    => $mappedStatus === 'completed' ? $fareAmt : 0.0,
+                'platform_fee'      => 0.0,
+                'incentive_bonus'   => 0.0,
+                'tip_amount'        => 0.0,
+                'payment_mode'      => (string)($tr['payment_mode'] ?? 'cash'),
+                'status'            => $mappedStatus,
+                'timestamp'         => (string)($tr['completed_at'] ?: $tr['cancelled_at'] ?: $tr['created_at'] ?: date('c')),
+                'passenger_rating'  => (float)($tr['trip_rating'] ?? $tr['customer_rating'] ?? 5.0),
+            ];
+        }
+        if ($totalHistoryCount > 0) {
+            $cancellationRate = round(($riderCancelCount / $totalHistoryCount) * 100, 1);
+        }
+    } catch (Throwable $ignored) {
+    }
+
     $demandInfo = [
         'zone_name'           => $riderCity !== '' ? $riderCity : 'Your Area',
         'searching_count'     => 0,
@@ -183,6 +243,65 @@ if ($method === 'GET') {
     } catch (Throwable $ignored) {
     }
 
+    $walletBd = getWalletBreakdown($pdo, $riderId, 'rider');
+
+    $trips = [];
+    $cancellationRate = 0.0;
+    try {
+        ensureReviewSchema($pdo);
+        $trStmt = $pdo->prepare('
+            SELECT r.*, u.name AS customer_name, COALESCE(u.rating, 5.00) AS customer_rating,
+                   vc.name AS vehicle_name,
+                   rev.user_rating_for_rider AS trip_rating
+            FROM rides r
+            LEFT JOIN users u ON r.user_id = u.id
+            LEFT JOIN vehicle_categories vc ON r.vehicle_type = vc.slug
+            LEFT JOIN ride_reviews rev ON rev.ride_id = r.id
+            WHERE r.rider_id = ? AND r.status IN ("completed", "cancelled")
+            ORDER BY r.id DESC
+            LIMIT 50
+        ');
+        $trStmt->execute([$riderId]);
+        $riderCancelCount = 0;
+        $totalHistoryCount = 0;
+        foreach ($trStmt->fetchAll() as $tr) {
+            $totalHistoryCount++;
+            $rawStatus = strtolower((string)($tr['status'] ?? 'completed'));
+            $cancelledBy = strtolower((string)($tr['cancelled_by'] ?? ''));
+            if ($rawStatus === 'cancelled') {
+                $mappedStatus = ($cancelledBy === 'rider') ? 'cancelled_by_captain' : 'cancelled_by_passenger';
+                if ($cancelledBy === 'rider') {
+                    $riderCancelCount++;
+                }
+            } else {
+                $mappedStatus = 'completed';
+            }
+            $fareAmt = (float)($tr['final_fare'] ?? $tr['estimated_fare'] ?? 0);
+            $trips[] = [
+                'id'                => (string)($tr['ride_code'] ?: ('#' . $tr['id'])),
+                'passenger_name'    => (string)($tr['customer_name'] ?? 'Passenger'),
+                'service_type'      => (string)($tr['vehicle_name'] ?: ucwords(str_replace('_', ' ', (string)($tr['vehicle_type'] ?? 'Go Bike')))),
+                'pickup_address'    => (string)($tr['pickup_address'] ?? ''),
+                'drop_address'      => (string)($tr['drop_address'] ?? ''),
+                'trip_distance_km'  => (float)($tr['distance_km'] ?? 0),
+                'trip_duration_min' => (int)($tr['duration_minutes'] ?? 0),
+                'total_fare'        => $mappedStatus === 'completed' ? $fareAmt : 0.0,
+                'captain_payout'    => $mappedStatus === 'completed' ? $fareAmt : 0.0,
+                'platform_fee'      => 0.0,
+                'incentive_bonus'   => 0.0,
+                'tip_amount'        => 0.0,
+                'payment_mode'      => (string)($tr['payment_mode'] ?? 'cash'),
+                'status'            => $mappedStatus,
+                'timestamp'         => (string)($tr['completed_at'] ?: $tr['cancelled_at'] ?: $tr['created_at'] ?: date('c')),
+                'passenger_rating'  => (float)($tr['trip_rating'] ?? $tr['customer_rating'] ?? 5.0),
+            ];
+        }
+        if ($totalHistoryCount > 0) {
+            $cancellationRate = round(($riderCancelCount / $totalHistoryCount) * 100, 1);
+        }
+    } catch (Throwable $ignored) {
+    }
+
     sendResponse(true, 'Rider dashboard loaded.', [
         'profile' => [
             'id'                => (int)$rider['id'],
@@ -205,13 +324,17 @@ if ($method === 'GET') {
             ],
         ],
         'stats' => [
-            'today_earnings'  => (float)($todayStats['today_earnings'] ?? 0.00),
-            'today_trips'     => (int)($todayStats['today_trips'] ?? 0),
-            'total_trips'     => (int)($rider['total_rides'] ?? 0),
-            'wallet_balance'  => (float)$rider['wallet_balance'],
-            'rating'          => (float)($rider['rating'] ?? 5.00),
-            'acceptance_rate' => (float)($rider['acceptance_rate'] ?? 100.00),
+            'today_earnings'       => (float)($todayStats['today_earnings'] ?? 0.00),
+            'today_trips'          => (int)($todayStats['today_trips'] ?? 0),
+            'total_trips'          => (int)($rider['total_rides'] ?? 0),
+            'wallet_balance'       => $walletBd['balance'],
+            'self_added_balance'   => $walletBd['self_added_balance'],
+            'withdrawable_balance' => $walletBd['withdrawable_balance'],
+            'rating'               => (float)($rider['rating'] ?? 5.00),
+            'acceptance_rate'      => (float)($rider['acceptance_rate'] ?? 100.00),
+            'cancellation_rate'    => $cancellationRate,
         ],
+        'trips'                   => $trips,
         'kyc_progress'            => $progress,
         'has_active_subscription' => $subState['has_active_subscription'],
         'is_free_trial_active'    => !empty($subState['is_free_trial_active']),

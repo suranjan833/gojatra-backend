@@ -4,6 +4,7 @@
  */
 
 const SUBSCRIPTION_EXPIRY_WARNING_SECONDS = 7200; // 2 hours
+const MAX_QUEUED_SUBSCRIPTIONS = 3;
 
 function syncExpiredSubscriptions(PDO $pdo): void
 {
@@ -61,7 +62,8 @@ function computeRiderSubscriptionWindow(
     int $durationValue,
     string $durationUnit = 'hours',
     ?string $overrideToDate = null,
-    ?string $overrideEndTime = null
+    ?string $overrideEndTime = null,
+    ?string $city = null
 ): array {
     syncExpiredSubscriptions($pdo);
 
@@ -75,14 +77,30 @@ function computeRiderSubscriptionWindow(
     $latestStmt->execute([$riderId]);
     $latestRow = $latestStmt->fetch();
 
+    $trialStatus   = getSubscriptionTrialStatus($pdo, $city);
+    $isTrialActive = !empty($trialStatus['is_free_trial_active']);
+    $trialEndTs    = null;
+    if ($isTrialActive) {
+        $effectiveEnd = (!empty($trialStatus['extension_enabled']) && !empty($trialStatus['extended_until']))
+            ? (string)$trialStatus['extended_until']
+            : (string)$trialStatus['trial_end_date'];
+        $parsedEnd = strtotime($effectiveEnd . ' +1 day 00:00:00');
+        if ($parsedEnd !== false && $parsedEnd > time()) {
+            $trialEndTs = $parsedEnd;
+        }
+    }
+
     $nowTs    = time();
     $isQueued = false;
+    $startTs  = $nowTs;
 
     if ($latestRow && strtotime((string)$latestRow['expires_at']) > $nowTs) {
         $startTs  = strtotime((string)$latestRow['expires_at']);
         $isQueued = true;
-    } else {
-        $startTs = $nowTs;
+    }
+    if ($trialEndTs !== null && $trialEndTs > $startTs) {
+        $startTs  = $trialEndTs;
+        $isQueued = true;
     }
 
     $startsAt = date('Y-m-d H:i:s', $startTs);
@@ -367,7 +385,7 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId, ?string $city = null)
                 }
             }
 
-            if ($active === null && !empty($queued)) {
+            if ($active === null && !$isTrialActive && !empty($queued)) {
                 $active = array_shift($queued);
             }
 
@@ -376,6 +394,16 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId, ?string $city = null)
             $totalRemainingSeconds = max(0, strtotime($overallExpiresAt) - time());
             $subStatus = 'active';
         } else {
+            if ($isTrialActive) {
+                $effectiveEnd = (!empty($trialStatus['extension_enabled']) && !empty($trialStatus['extended_until']))
+                    ? (string)$trialStatus['extended_until']
+                    : (string)$trialStatus['trial_end_date'];
+                $trialEndTs = strtotime($effectiveEnd . ' +1 day 00:00:00');
+                if ($trialEndTs !== false && $trialEndTs > time()) {
+                    $overallExpiresAt = date('Y-m-d H:i:s', $trialEndTs);
+                    $totalRemainingSeconds = $trialEndTs - time();
+                }
+            }
             // Do not disturb an active trip or active free trial; only set offline once neither applies
             if (!$hasOngoingRide && !$isTrialActive) {
                 $pdo->prepare('UPDATE rider_profiles SET is_online = 0 WHERE user_id = ? AND is_online = 1')
@@ -428,6 +456,8 @@ function getRiderSubscriptionState(PDO $pdo, int $riderId, ?string $city = null)
         'active_subscription'     => $active,
         'queued_subscriptions'    => $queued,
         'queued_count'            => $queuedCount,
+        'max_queued_passes'       => MAX_QUEUED_SUBSCRIPTIONS,
+        'can_queue_more'          => $queuedCount < MAX_QUEUED_SUBSCRIPTIONS,
         'overall_expires_at'      => $overallExpiresAt,
         'total_remaining_seconds' => $totalRemainingSeconds,
         'total_remaining_days'    => $totalRemainingSeconds > 0 ? (int)ceil($totalRemainingSeconds / 86400) : 0,

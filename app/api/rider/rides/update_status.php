@@ -8,6 +8,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/notification_helper.php';
+require_once __DIR__ . '/../../../../shared/wallet_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -58,6 +59,17 @@ try {
             ensurePendingDueColumn($pdo);
             $pdo->prepare('UPDATE users SET pending_due = GREATEST(0.00, COALESCE(pending_due, 0) - ?) WHERE id = ?')
                 ->execute([$pendingDueCleared, (int)$ride['user_id']]);
+        }
+
+        if (strtolower((string)($ride['payment_mode'] ?? 'cash')) === 'wallet' && $finalFare > 0) {
+            $debitRes = debitWalletForUsage($pdo, (int)$ride['user_id'], $finalFare);
+            if ($debitRes['deducted'] > 0) {
+                $uTxnRef = 'URID-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+                $pdo->prepare('
+                    INSERT INTO transactions (txn_reference, user_id, amount, type, category, payment_mode, status, notes)
+                    VALUES (?, ?, ?, "debit", "ride_fare", "wallet", "success", ?)
+                ')->execute([$uTxnRef, (int)$ride['user_id'], $debitRes['deducted'], "Ride {$ride['ride_code']} fare (incl. due ₹" . number_format($pendingDueCleared, 0) . ')']);
+            }
         }
 
         $txnRef = 'RID-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));

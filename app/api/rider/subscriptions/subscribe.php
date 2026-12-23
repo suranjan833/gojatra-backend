@@ -4,6 +4,8 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/offer_helper.php';
+require_once __DIR__ . '/../../../../shared/wallet_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -65,11 +67,33 @@ try {
         $bonusAmount  = (float)($check['bonus_amount'] ?? 0.0);
     }
 
+    $riderCity = '';
+    try {
+        $locStmt = $pdo->prepare('SELECT current_lat, current_lng FROM rider_profiles WHERE user_id = ? LIMIT 1');
+        $locStmt->execute([$riderId]);
+        $loc = $locStmt->fetch();
+        if ($loc && !empty($loc['current_lat']) && !empty($loc['current_lng'])) {
+            $z = findContainingZone($pdo, (float)$loc['current_lat'], (float)$loc['current_lng'], true);
+            if ($z && !empty($z['city'])) {
+                $riderCity = (string)$z['city'];
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+
+    $currentSubState = getRiderSubscriptionState($pdo, $riderId, $riderCity);
+    if ((int)($currentSubState['queued_count'] ?? 0) >= MAX_QUEUED_SUBSCRIPTIONS) {
+        sendResponse(false, 'Maximum 3 extra passes can be queued at a time.', [
+            'queued_count'      => (int)$currentSubState['queued_count'],
+            'max_queued_passes' => MAX_QUEUED_SUBSCRIPTIONS,
+        ], 422);
+    }
+
     $durationVal  = $customDays > 0 ? $customDays : (int)$plan['duration_value'];
     $durationUnit = $customDays > 0 ? 'days' : (string)$plan['duration_unit'];
     $durationDays = ($customDays > 0 ? $customDays : (int)$plan['duration_days']) + $bonusDays;
 
-    $window    = computeRiderSubscriptionWindow($pdo, $riderId, $durationVal, $durationUnit);
+    $window    = computeRiderSubscriptionWindow($pdo, $riderId, $durationVal, $durationUnit, null, null, $riderCity);
     $startsAt  = $window['starts_at'];
     $expiresAt = $window['expires_at'];
     $isQueued  = $window['is_queued'];
@@ -83,8 +107,9 @@ try {
 
     $pdo->beginTransaction();
 
-    // Deduct from wallet if paying via wallet
+    // Deduct from wallet if paying via wallet (rider can use any wallet balance for subscriptions)
     if ($paymentMode === 'wallet') {
+        ensureWalletRow($pdo, $riderId);
         $wStmt = $pdo->prepare('SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE');
         $wStmt->execute([$riderId]);
         $wallet = $wStmt->fetch();
@@ -95,7 +120,7 @@ try {
             sendResponse(false, 'Insufficient wallet balance.', ['wallet_balance' => $balance, 'required' => $amount], 400);
         }
 
-        $pdo->prepare('UPDATE wallets SET balance = balance - ? WHERE user_id = ?')->execute([$amount, $riderId]);
+        debitWalletForUsage($pdo, $riderId, $amount);
     }
 
     // Expire any previous active subscription before activating new one
@@ -122,12 +147,8 @@ try {
         $pdo->prepare('UPDATE offers_promos SET used_count = used_count + 1 WHERE id = ?')->execute([(int)$appliedOffer['id']]);
 
         if ($bonusAmount > 0) {
-            $pdo->prepare('UPDATE wallets SET balance = balance + ? WHERE user_id = ?')->execute([$bonusAmount, $riderId]);
             $bonusRef = 'BNS-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
-            $pdo->prepare('
-                INSERT INTO transactions (txn_reference, user_id, amount, type, category, payment_mode, status, notes)
-                VALUES (?, ?, ?, "credit", "subscription", "wallet", "success", ?)
-            ')->execute([$bonusRef, $riderId, $bonusAmount, "Promo bonus ({$appliedOffer['code']}) on $subCode"]);
+            creditPromoWallet($pdo, $riderId, $bonusAmount, $bonusRef, 'subscription', "Promo bonus ({$appliedOffer['code']}) on $subCode");
         }
 
         $activated['promo_code']      = $appliedOffer['code'];
@@ -139,11 +160,15 @@ try {
 
     $pdo->commit();
 
-    $subState = getRiderSubscriptionState($pdo, $riderId);
+    $subState = getRiderSubscriptionState($pdo, $riderId, $riderCity);
     $activated['is_queued']               = $isQueued;
+    $activated['is_free_trial_active']    = !empty($subState['is_free_trial_active']);
+    $activated['trial_status']            = $subState['trial_status'] ?? null;
     $activated['active_subscription']     = $subState['active_subscription'];
     $activated['queued_subscriptions']    = $subState['queued_subscriptions'];
     $activated['queued_count']            = $subState['queued_count'];
+    $activated['max_queued_passes']       = MAX_QUEUED_SUBSCRIPTIONS;
+    $activated['can_queue_more']          = $subState['can_queue_more'];
     $activated['overall_expires_at']      = $subState['overall_expires_at'];
     $activated['total_remaining_seconds'] = $subState['total_remaining_seconds'];
 

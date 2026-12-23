@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/earnings_helper.php';
+require_once __DIR__ . '/../../../../shared/wallet_helper.php';
 require_once __DIR__ . '/../../../../shared/incentives_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
@@ -97,9 +98,9 @@ try {
     );
 
     // Fetch latest wallet balance after any newly credited incentives
-    $walletStmt = $pdo->prepare('SELECT COALESCE(balance, 0.00) AS balance FROM wallets WHERE user_id = ? LIMIT 1');
-    $walletStmt->execute([$riderId]);
-    $walletBalance = (float)($walletStmt->fetchColumn() ?: 0.00);
+    $walletBd = getWalletBreakdown($pdo, $riderId, 'rider');
+    $walletBalance = $walletBd['balance'];
+    $withdrawableBalance = $walletBd['withdrawable_balance'];
 
     // Incentives credited in this period
     $incentivesEarned = 0.00;
@@ -136,7 +137,8 @@ try {
             'incentives'           => round($incentivesEarned, 2),
             'platform_fee'         => round($platformFee, 2),
             'net_balance'          => round($walletBalance, 2),
-            'withdrawable_balance' => round($walletBalance, 2),
+            'withdrawable_balance' => round($withdrawableBalance, 2),
+            'self_added_balance'   => round($walletBd['self_added_balance'], 2),
         ],
         'payout_account' => array_merge($payoutAccount, [
             'payout_status' => $latestWdrStatus,

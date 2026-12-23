@@ -60,16 +60,20 @@ try {
     $stmt->execute($params);
     $plans = array_map('formatPlanRow', $stmt->fetchAll());
 
-    $subState = getRiderSubscriptionState($pdo, $riderId);
-    $trialStatus = getSubscriptionTrialStatus($pdo, $city);
+    $subState = getRiderSubscriptionState($pdo, $riderId, $city);
+    $trialStatus = $subState['trial_status'] ?? getSubscriptionTrialStatus($pdo, $city);
 
     sendResponse(true, 'Subscription plans fetched successfully.', [
         'city'                    => $city ?: 'Default',
+        'is_free_trial_active'    => !empty($subState['is_free_trial_active']),
         'trial_status'            => $trialStatus,
         'rider_vehicle_type'      => $riderVehicle ?: null,
+        'subscription_status'     => $subState['subscription_status'],
         'active_subscription'     => $subState['active_subscription'],
         'queued_subscriptions'    => $subState['queued_subscriptions'],
         'queued_count'            => $subState['queued_count'],
+        'max_queued_passes'       => $subState['max_queued_passes'] ?? MAX_QUEUED_SUBSCRIPTIONS,
+        'can_queue_more'          => $subState['can_queue_more'] ?? true,
         'overall_expires_at'      => $subState['overall_expires_at'],
         'total_remaining_seconds' => $subState['total_remaining_seconds'],
         'total_remaining_days'    => $subState['total_remaining_days'],

@@ -4,6 +4,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/cashfree_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendResponse(false, 'Method not allowed. Use POST.', null, 405);
@@ -51,12 +52,34 @@ try {
         sendResponse(false, 'Active subscription plan not found.', null, 404);
     }
 
+    $riderCity = '';
+    try {
+        $locStmt = $pdo->prepare('SELECT current_lat, current_lng FROM rider_profiles WHERE user_id = ? LIMIT 1');
+        $locStmt->execute([$riderId]);
+        $loc = $locStmt->fetch();
+        if ($loc && !empty($loc['current_lat']) && !empty($loc['current_lng'])) {
+            $z = findContainingZone($pdo, (float)$loc['current_lat'], (float)$loc['current_lng'], true);
+            if ($z && !empty($z['city'])) {
+                $riderCity = (string)$z['city'];
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+
+    $currentSubState = getRiderSubscriptionState($pdo, $riderId, $riderCity);
+    if ((int)($currentSubState['queued_count'] ?? 0) >= MAX_QUEUED_SUBSCRIPTIONS) {
+        sendResponse(false, 'Maximum 3 extra passes can be queued at a time.', [
+            'queued_count'      => (int)$currentSubState['queued_count'],
+            'max_queued_passes' => MAX_QUEUED_SUBSCRIPTIONS,
+        ], 422);
+    }
+
     $amount       = (float)$plan['amount'];
     $durationVal  = $customDays > 0 ? $customDays : (int)$plan['duration_value'];
     $durationUnit = $customDays > 0 ? 'days' : (string)$plan['duration_unit'];
     $durationDays = $customDays > 0 ? $customDays : (int)$plan['duration_days'];
 
-    $window    = computeRiderSubscriptionWindow($pdo, $riderId, $durationVal, $durationUnit);
+    $window    = computeRiderSubscriptionWindow($pdo, $riderId, $durationVal, $durationUnit, null, null, $riderCity);
     $startsAt  = $window['starts_at'];
     $expiresAt = $window['expires_at'];
     $isQueued  = $window['is_queued'];

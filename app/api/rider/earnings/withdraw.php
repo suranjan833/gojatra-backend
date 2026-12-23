@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/earnings_helper.php';
+require_once __DIR__ . '/../../../../shared/wallet_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -14,12 +15,12 @@ $method    = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
     try {
-        $walletStmt = $pdo->prepare('SELECT COALESCE(balance, 0.00) FROM wallets WHERE user_id = ? LIMIT 1');
-        $walletStmt->execute([$riderId]);
-        $balance = (float)($walletStmt->fetchColumn() ?: 0.00);
+        $bd = getWalletBreakdown($pdo, $riderId, 'rider');
 
         sendResponse(true, 'Withdrawals fetched successfully.', [
-            'withdrawable_balance' => round($balance, 2),
+            'wallet_balance'       => $bd['balance'],
+            'self_added_balance'   => $bd['self_added_balance'],
+            'withdrawable_balance' => $bd['withdrawable_balance'],
             'payout_account'       => getRiderPayoutAccount($pdo, $riderId),
             'withdrawals'          => getRiderWithdrawals($pdo, $riderId, 30),
         ]);
@@ -63,21 +64,33 @@ if ($method === 'POST') {
         }
 
         $pdo->beginTransaction();
+        ensureWalletRow($pdo, $riderId);
 
-        $wStmt = $pdo->prepare('SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE');
+        $wStmt = $pdo->prepare('SELECT balance, self_added_balance, promo_balance FROM wallets WHERE user_id = ? FOR UPDATE');
         $wStmt->execute([$riderId]);
-        $wallet = $wStmt->fetch();
-        $balance = (float)($wallet['balance'] ?? 0.00);
+        $wallet = $wStmt->fetch() ?: ['balance' => 0, 'self_added_balance' => 0, 'promo_balance' => 0];
+        $balance      = max(0.0, (float)$wallet['balance']);
+        $promo        = min($balance, max(0.0, (float)$wallet['promo_balance']));
+        $selfAdded    = min($balance, max(0.0, (float)$wallet['self_added_balance']));
+        $withdrawable = max(0.0, round(min($balance - $promo, $selfAdded), 2));
 
-        if ($balance < $amount) {
+        if ($withdrawable < $amount) {
             $pdo->rollBack();
-            sendResponse(false, 'Insufficient withdrawable balance.', [
-                'withdrawable_balance' => round($balance, 2),
+            $msg = $withdrawable <= 0
+                ? 'You cannot withdraw unless you add money yourself to your wallet. Your existing wallet balance can be used to buy Captain subscriptions.'
+                : "You can only withdraw up to ₹{$withdrawable} (the amount you deposited yourself). Remaining balance can be used for Captain subscriptions.";
+            sendResponse(false, $msg, [
+                'wallet_balance'       => round($balance, 2),
+                'withdrawable_balance' => $withdrawable,
                 'requested'            => $amount,
             ], 400);
         }
 
-        $pdo->prepare('UPDATE wallets SET balance = balance - ? WHERE user_id = ?')->execute([$amount, $riderId]);
+        $newBalance   = max(0.0, round($balance - $amount, 2));
+        $newSelfAdded = max(0.0, round($selfAdded - $amount, 2));
+        $pdo->prepare('UPDATE wallets SET balance = ?, self_added_balance = ? WHERE user_id = ?')
+            ->execute([$newBalance, $newSelfAdded, $riderId]);
+        syncMirrorWalletColumns($pdo, $riderId, $newBalance);
 
         $wdrCode = 'WDR-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
         $snapshot = $payoutMode === 'bank'
@@ -101,10 +114,11 @@ if ($method === 'POST') {
 
         $pdo->commit();
 
-        $newBalance = round($balance - $amount, 2);
+        $newWithdrawable = round($withdrawable - $amount, 2);
 
         sendResponse(true, 'Withdrawal request submitted successfully.', [
-            'withdrawable_balance' => $newBalance,
+            'wallet_balance'       => $newBalance,
+            'withdrawable_balance' => $newWithdrawable,
             'withdrawal' => [
                 'id'               => $wdrId,
                 'withdrawal_code'  => $wdrCode,
