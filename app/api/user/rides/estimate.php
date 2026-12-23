@@ -89,7 +89,7 @@ try {
         $rule['vehicle_name'] = $cat['name'];
         $rule['vehicle_description'] = $cat['description'] ?? '';
         $rule['icon_name'] = $cat['icon_name'] ?? 'car';
-        $rule['icon_image'] = $cat['icon_image'] ?? null;
+        $rule['icon_image'] = buildVehicleIconUrl($cat['icon_image'] ?? ($cat['icon_name'] ?? null));
         $rule['capacity'] = (int)($cat['capacity'] ?? 4);
         $fare = calculateDynamicFare($rule, $distanceKm, $tripScope, $slotInfo);
         $discountAmt = 0.0;

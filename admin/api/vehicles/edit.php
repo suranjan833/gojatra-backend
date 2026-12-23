@@ -43,8 +43,11 @@ if (isset($input['description'])) {
 
 $uploadedIcon = $_FILES['icon'] ?? $_FILES['image'] ?? $_FILES['icon_image'] ?? null;
 if ($uploadedIcon && !empty($uploadedIcon['tmp_name'])) {
+    $savedIconPath = saveVehicleIcon($uploadedIcon);
     $fields[] = 'icon_name = ?';
-    $params[] = saveVehicleIcon($uploadedIcon);
+    $params[] = $savedIconPath;
+    $fields[] = 'icon_image = ?';
+    $params[] = $savedIconPath;
 } elseif (isset($input['icon']) || isset($input['icon_url']) || isset($input['icon_name'])) {
     $fields[] = 'icon_name = ?';
     $params[] = trim((string)($input['icon'] ?? $input['icon_url'] ?? $input['icon_name']));

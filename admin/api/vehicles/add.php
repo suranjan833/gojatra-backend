@@ -51,11 +51,12 @@ try {
 
     $stmt = $pdo->prepare('
         INSERT INTO vehicle_categories
-        (name, slug, description, icon_name, capacity, is_coming_soon, is_active, sort_order)
-        VALUES (?, ?, NULLIF(?, ""), NULLIF(?, ""), ?, ?, ?, ?)
+        (name, slug, description, icon_name, icon_image, capacity, is_coming_soon, is_active, sort_order)
+        VALUES (?, ?, NULLIF(?, ""), NULLIF(?, ""), NULLIF(?, ""), ?, ?, ?, ?)
     ');
+    $iconImagePath = $hasUploadedFile ? $iconPath : '';
     $stmt->execute([
-        $name, $slug, $description ?? '', $iconPath,
+        $name, $slug, $description ?? '', $iconPath, $iconImagePath,
         $capacity, $isComingSoon, $isActive, $sortOrder
     ]);
 

@@ -3,8 +3,43 @@
  * Shared Helper for Dynamic Vehicle Categories
  */
 
+require_once __DIR__ . '/image_helper.php';
+
+function buildVehicleIconUrl(?string $value): ?string
+{
+    $trimmed = trim((string)$value);
+    if ($trimmed === '') {
+        return null;
+    }
+    if (preg_match('#^https?://#i', $trimmed)) {
+        return $trimmed;
+    }
+    if (!str_starts_with(ltrim(str_replace('\\', '/', $trimmed), '/'), 'uploads/')) {
+        return null;
+    }
+
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host   = $_SERVER['HTTP_HOST'] ?? '';
+    $path   = ltrim(str_replace('\\', '/', $trimmed), '/');
+    if ($host === '') {
+        return $path;
+    }
+    $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+    $basePrefix = '';
+    foreach (['/admin/api/', '/app/api/'] as $marker) {
+        $pos = strpos($scriptName, $marker);
+        if ($pos !== false) {
+            $basePrefix = substr($scriptName, 0, $pos);
+            break;
+        }
+    }
+    return $scheme . '://' . $host . $basePrefix . '/' . $path;
+}
+
 function formatVehicleCategory(array $row): array
 {
+    $rawIcon = $row['icon_image'] ?? $row['icon_name'] ?? '';
+    $iconUrl = buildVehicleIconUrl((string)$rawIcon);
     return [
         'id'             => (int)$row['id'],
         'name'           => $row['name'],
@@ -12,6 +47,7 @@ function formatVehicleCategory(array $row): array
         'description'    => $row['description'] ?? null,
         'icon'           => $row['icon_name'] ?? '',
         'icon_name'      => $row['icon_name'] ?? '',
+        'icon_image'     => $iconUrl,
         'capacity'       => (int)($row['capacity'] ?? 1),
         'is_coming_soon' => (bool)($row['is_coming_soon'] ?? false),
         'is_active'      => (bool)($row['is_active'] ?? true),
@@ -26,26 +62,19 @@ function saveVehicleIcon(array $file): string
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         sendResponse(false, 'Icon upload failed.', null, 400);
     }
-    if (($file['size'] ?? 0) > 2 * 1024 * 1024) {
-        sendResponse(false, 'Icon size must be under 2MB.', null, 422);
+    if (($file['size'] ?? 0) > 100 * 1024) {
+        sendResponse(false, 'Icon image size must be 100 KB or smaller.', null, 422);
     }
 
-    $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
-    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'svg'], true)) {
-        sendResponse(false, 'Only JPG, PNG, WEBP, or SVG icons are allowed.', null, 422);
-    }
-
-    $uploadDir = __DIR__ . '/../uploads/vehicles/';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
-    }
-
-    $fileName = 'icon_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-    if (!move_uploaded_file($file['tmp_name'], $uploadDir . $fileName)) {
-        sendResponse(false, 'Could not save uploaded icon.', null, 500);
-    }
-
-    return 'uploads/vehicles/' . $fileName;
+    return saveCompressedUpload(
+        $file,
+        __DIR__ . '/../uploads/vehicles/',
+        'uploads/vehicles',
+        'icon',
+        ['jpg', 'jpeg', 'png', 'webp', 'svg'],
+        128,
+        80
+    );
 }
 
 function makeVehicleSlug(string $name): string
@@ -140,6 +169,10 @@ function ensureVehicleCategoryColumns(PDO $pdo): void
         $iconCol = $pdo->query("SHOW COLUMNS FROM vehicle_categories LIKE 'icon_name'")->fetch();
         if (!$iconCol) {
             $pdo->exec("ALTER TABLE vehicle_categories ADD COLUMN icon_name VARCHAR(120) DEFAULT 'car'");
+        }
+        $imgCol = $pdo->query("SHOW COLUMNS FROM vehicle_categories LIKE 'icon_image'")->fetch();
+        if (!$imgCol) {
+            $pdo->exec('ALTER TABLE vehicle_categories ADD COLUMN icon_image VARCHAR(500) DEFAULT NULL');
         }
     } catch (Throwable $e) {
     }
