@@ -105,6 +105,44 @@ if ($method === 'GET') {
         ? (bool)$rider['is_online']
         : false;
 
+    $activeRide = null;
+    try {
+        $arStmt = $pdo->prepare('
+            SELECT r.*, u.name AS customer_name, u.phone AS customer_phone
+            FROM rides r
+            LEFT JOIN users u ON r.user_id = u.id
+            WHERE r.rider_id = ? AND r.status IN ("accepted", "arrived", "in_progress")
+            ORDER BY r.id DESC
+            LIMIT 1
+        ');
+        $arStmt->execute([$riderId]);
+        $arRow = $arStmt->fetch();
+        if ($arRow) {
+            $activeRide = [
+                'id'                    => (int)$arRow['id'],
+                'ride_id'               => (int)$arRow['id'],
+                'ride_code'             => (string)$arRow['ride_code'],
+                'status'                => (string)$arRow['status'],
+                'vehicle_type'          => (string)$arRow['vehicle_type'],
+                'service_type'          => ucwords(str_replace('_', ' ', (string)$arRow['vehicle_type'])),
+                'passenger_name'        => (string)($arRow['customer_name'] ?? 'Passenger'),
+                'passenger_phone'       => (string)($arRow['customer_phone'] ?? ''),
+                'pickup_address'        => (string)($arRow['pickup_address'] ?? ''),
+                'pickup_lat'            => $arRow['pickup_lat'] !== null ? (float)$arRow['pickup_lat'] : null,
+                'pickup_lng'            => $arRow['pickup_lng'] !== null ? (float)$arRow['pickup_lng'] : null,
+                'dropoff_address'       => (string)($arRow['drop_address'] ?? ''),
+                'drop_lat'              => $arRow['drop_lat'] !== null ? (float)$arRow['drop_lat'] : null,
+                'drop_lng'              => $arRow['drop_lng'] !== null ? (float)$arRow['drop_lng'] : null,
+                'trip_distance_km'      => (float)($arRow['distance_km'] ?? 0),
+                'trip_duration_minutes' => (int)($arRow['duration_minutes'] ?? 0),
+                'fare'                  => (float)($arRow['estimated_fare'] ?? 0),
+                'payment_mode'          => (string)($arRow['payment_mode'] ?? 'cash'),
+                'payment_method'        => strtoupper((string)($arRow['payment_mode'] ?? 'Cash')),
+            ];
+        }
+    } catch (Throwable $ignored) {
+    }
+
     sendResponse(true, 'Rider dashboard loaded.', [
         'profile' => [
             'id'                => (int)$rider['id'],
@@ -148,6 +186,7 @@ if ($method === 'GET') {
         'expiring_soon'           => $subState['expiring_soon'],
         'expiry_warning_seconds'  => $subState['expiry_warning_seconds'],
         'has_ongoing_ride'        => $subState['has_ongoing_ride'],
+        'active_ride'             => $activeRide,
         'can_accept_new_rides'    => $subState['can_accept_new_rides'],
         'last_subscription'       => $subState['last_subscription'],
     ]);
