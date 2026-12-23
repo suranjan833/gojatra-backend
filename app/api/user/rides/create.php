@@ -107,6 +107,7 @@ try {
     $rideCode    = 'GJ-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
     $startOtp    = str_pad((string)random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
 
+    ensureRidesSchema($pdo);
     $pdo->beginTransaction();
 
     $pdo->prepare('

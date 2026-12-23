@@ -313,3 +313,50 @@ function getUserPendingDue(PDO $pdo, int $userId): float
         return 0.0;
     }
 }
+
+function ensureRidesSchema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $cols = [];
+        foreach ($pdo->query('SHOW COLUMNS FROM rides')->fetchAll() as $c) {
+            $cols[strtolower((string)$c['Field'])] = true;
+        }
+        $needed = [
+            'ride_code'        => 'VARCHAR(40) DEFAULT NULL',
+            'trip_scope'       => "VARCHAR(20) NOT NULL DEFAULT 'local'",
+            'duration_minutes' => 'INT NOT NULL DEFAULT 0',
+            'base_fare'        => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'distance_fare'    => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'gst_amount'       => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'discount_amount'  => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'promo_code'       => 'VARCHAR(50) DEFAULT NULL',
+            'estimated_fare'   => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'final_fare'       => 'DECIMAL(10,2) DEFAULT NULL',
+            'payment_mode'     => "VARCHAR(30) NOT NULL DEFAULT 'cash'",
+            'start_otp'        => 'VARCHAR(10) DEFAULT NULL',
+            'arrived_at'       => 'DATETIME DEFAULT NULL',
+            'completed_at'     => 'DATETIME DEFAULT NULL',
+            'cancel_reason'    => 'VARCHAR(255) DEFAULT NULL',
+            'cancelled_by'     => 'VARCHAR(20) DEFAULT NULL',
+            'cancelled_at'     => 'DATETIME DEFAULT NULL',
+            'accepted_at'      => 'DATETIME DEFAULT NULL',
+            'rider_id'         => 'INT DEFAULT NULL',
+        ];
+        $alters = [];
+        foreach ($needed as $col => $def) {
+            if (!isset($cols[$col])) {
+                $alters[] = "ADD COLUMN {$col} {$def}";
+            }
+        }
+        if (!empty($alters)) {
+            $pdo->exec('ALTER TABLE rides ' . implode(', ', $alters));
+        }
+    } catch (Throwable $ignored) {
+    }
+}

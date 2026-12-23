@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/notification_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -26,6 +27,7 @@ if ($rideId <= 0 || !in_array($newStatus, ['arrived', 'in_progress', 'completed'
 }
 
 try {
+    ensureRidesSchema($pdo);
     $stmt = $pdo->prepare('SELECT * FROM rides WHERE id = ? AND rider_id = ? LIMIT 1');
     $stmt->execute([$rideId, $riderId]);
     $ride = $stmt->fetch();
