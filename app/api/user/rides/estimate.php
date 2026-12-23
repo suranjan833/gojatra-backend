@@ -56,6 +56,7 @@ try {
     $routeTwoWheeler = null;
     $distanceKm = (float)$route['distance_km'];
     $slotInfo   = getCurrentTimeSlot();
+    $pendingDue = getUserPendingDue($pdo, $userId);
 
     $offerRow = null;
     if ($promoCode !== '') {
@@ -119,7 +120,7 @@ try {
             }
         }
 
-        $finalPayable = max(0.0, round($fare['total_fare'] - $discountAmt, 2));
+        $finalPayable = round(max(0.0, round($fare['total_fare'] - $discountAmt, 2)) + $pendingDue, 2);
 
         $vehicles[] = [
             'vehicle_type'          => $rule['vehicle_type'],
@@ -143,6 +144,7 @@ try {
             'gst_amount'       => $fare['gst_amount'],
             'estimated_fare'   => $fare['total_fare'],
             'discount_amount'  => $discountAmt,
+            'pending_due_added'=> $pendingDue,
             'final_fare'       => $finalPayable,
             'promo_status'     => $promoStatus,
         ];
@@ -151,6 +153,7 @@ try {
     sendResponse(true, 'Fare estimate calculated successfully.', [
         'service_available' => true,
         'trip_scope'        => $tripScope,
+        'pending_due'       => $pendingDue,
         'pickup_zone'       => ['id' => $pickupZone['id'], 'zone_code' => $pickupZone['zone_code'], 'name' => $pickupZone['name']],
         'drop_zone'         => $dropZone ? ['id' => $dropZone['id'], 'zone_code' => $dropZone['zone_code'], 'name' => $dropZone['name']] : null,
         'route'             => $route,

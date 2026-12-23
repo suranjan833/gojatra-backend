@@ -53,6 +53,13 @@ try {
         $pdo->prepare('UPDATE rider_profiles SET total_rides = total_rides + 1 WHERE user_id = ?')
             ->execute([$riderId]);
 
+        $pendingDueCleared = max(0.0, (float)($ride['pending_due_added'] ?? 0));
+        if ($pendingDueCleared > 0) {
+            ensurePendingDueColumn($pdo);
+            $pdo->prepare('UPDATE users SET pending_due = GREATEST(0.00, COALESCE(pending_due, 0) - ?) WHERE id = ?')
+                ->execute([$pendingDueCleared, (int)$ride['user_id']]);
+        }
+
         $txnRef = 'RID-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
         $pdo->prepare('
             INSERT INTO transactions (txn_reference, user_id, amount, type, category, payment_mode, status, notes)

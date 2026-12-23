@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
 require_once __DIR__ . '/../../../../shared/vehicle_helper.php';
+require_once __DIR__ . '/../../../../shared/review_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -17,6 +18,7 @@ $auth = authenticate($pdo, 'rider');
 $riderId = (int)$auth['user_id'];
 
 try {
+    ensureReviewSchema($pdo);
     $profStmt = $pdo->prepare('
         SELECT rp.vehicle_type, rp.vehicle_model, rp.is_online, rp.is_verified, rp.kyc_status, rp.current_lat, rp.current_lng
         FROM rider_profiles rp
@@ -44,7 +46,7 @@ try {
     }
     $placeholders = implode(',', array_fill(0, count($eligibleTypes), '?'));
     $stmt = $pdo->prepare("
-        SELECT r.*, u.name AS customer_name, u.phone AS customer_phone
+        SELECT r.*, u.name AS customer_name, u.phone AS customer_phone, COALESCE(u.rating, 5.00) AS customer_rating
         FROM rides r
         JOIN users u ON r.user_id = u.id
         WHERE r.status = 'searching' AND LOWER(r.vehicle_type) IN ($placeholders)
@@ -77,6 +79,7 @@ try {
             'passenger_name'        => $row['customer_name'],
             'customer_phone'        => $row['customer_phone'],
             'passenger_phone'       => $row['customer_phone'],
+            'passenger_rating'      => (float)($row['customer_rating'] ?? 5.0),
             'pickup_address'        => $row['pickup_address'],
             'pickup_lat'            => $pLat,
             'pickup_lng'            => $pLng,

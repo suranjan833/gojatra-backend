@@ -48,15 +48,6 @@ $dropLng   = (float)$dLng;
 
 try {
     $pendingDue = getUserPendingDue($pdo, $userId);
-    if ($pendingDue > 0) {
-        $dueText = number_format($pendingDue, 0, '.', '');
-        sendResponse(
-            false,
-            "You have a pending cancellation due of ₹{$dueText}. Please clear your due before booking a new ride.",
-            ['pending_due' => $pendingDue, 'requires_due_payment' => true],
-            422
-        );
-    }
 
     assertVehicleAvailable($pdo, $vehicleType);
 
@@ -104,9 +95,10 @@ try {
         $appliedOffer = $offerRow;
     }
 
-    $payableFare = max(0.0, round($fare['total_fare'] - $discountAmt, 2));
-    $rideCode    = 'GJ-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
-    $startOtp    = str_pad((string)random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+    $rideFareOnly = max(0.0, round($fare['total_fare'] - $discountAmt, 2));
+    $payableFare  = round($rideFareOnly + $pendingDue, 2);
+    $rideCode     = 'GJ-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+    $startOtp     = str_pad((string)random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
 
     ensureRidesSchema($pdo);
     $hasBookingCode = false;
@@ -122,13 +114,13 @@ try {
             INSERT INTO rides
             (ride_code, booking_code, user_id, vehicle_type, trip_scope, pickup_address, pickup_lat, pickup_lng,
              drop_address, drop_lat, drop_lng, distance_km, duration_minutes,
-             base_fare, distance_fare, gst_amount, discount_amount, promo_code,
+             base_fare, distance_fare, gst_amount, discount_amount, pending_due_added, promo_code,
              estimated_fare, payment_mode, start_otp, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), ?, ?, ?, "searching")
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), ?, ?, ?, "searching")
         ')->execute([
             $rideCode, $rideCode, $userId, $vehicleType, $tripScope, $pickupAddress, $pickupLat, $pickupLng,
             $dropAddress, $dropLat, $dropLng, $route['distance_km'], $route['duration_minutes'],
-            $fare['base_fare'], $fare['distance_fare'], $fare['gst_amount'], $discountAmt,
+            $fare['base_fare'], $fare['distance_fare'], $fare['gst_amount'], $discountAmt, $pendingDue,
             $appliedOffer ? $appliedOffer['code'] : '',
             $payableFare, $paymentMode, $startOtp,
         ]);
@@ -137,13 +129,13 @@ try {
             INSERT INTO rides
             (ride_code, user_id, vehicle_type, trip_scope, pickup_address, pickup_lat, pickup_lng,
              drop_address, drop_lat, drop_lng, distance_km, duration_minutes,
-             base_fare, distance_fare, gst_amount, discount_amount, promo_code,
+             base_fare, distance_fare, gst_amount, discount_amount, pending_due_added, promo_code,
              estimated_fare, payment_mode, start_otp, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), ?, ?, ?, "searching")
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ""), ?, ?, ?, "searching")
         ')->execute([
             $rideCode, $userId, $vehicleType, $tripScope, $pickupAddress, $pickupLat, $pickupLng,
             $dropAddress, $dropLat, $dropLng, $route['distance_km'], $route['duration_minutes'],
-            $fare['base_fare'], $fare['distance_fare'], $fare['gst_amount'], $discountAmt,
+            $fare['base_fare'], $fare['distance_fare'], $fare['gst_amount'], $discountAmt, $pendingDue,
             $appliedOffer ? $appliedOffer['code'] : '',
             $payableFare, $paymentMode, $startOtp,
         ]);
@@ -181,8 +173,9 @@ try {
         'base_fare'        => $fare['base_fare'],
         'distance_fare'    => $fare['distance_fare'],
         'gst_amount'       => $fare['gst_amount'],
-        'discount_amount'  => $discountAmt,
-        'estimated_fare'   => $payableFare,
+        'discount_amount'   => $discountAmt,
+        'pending_due_added' => $pendingDue,
+        'estimated_fare'    => $payableFare,
         'payment_mode'     => $paymentMode,
         'pickup_zone'      => $pickupZone['name'],
     ], 201);

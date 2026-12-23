@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
+require_once __DIR__ . '/../../../../shared/review_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -18,6 +19,7 @@ $userId = (int)$auth['user_id'];
 try {
     ensureRidesSchema($pdo);
     ensureRiderUpiQrColumns($pdo);
+    ensureReviewSchema($pdo);
 
     $stmt = $pdo->prepare('
         SELECT r.*,
@@ -27,10 +29,17 @@ try {
                rp.vehicle_model,
                rp.rating AS rider_rating,
                rp.upi_id AS rider_upi_id,
-               rp.upi_qr_path AS rider_upi_qr_path
+               rp.upi_qr_path AS rider_upi_qr_path,
+               rr_u.rating AS given_user_rating,
+               rr_u.review AS given_user_review,
+               rr_u.tags AS given_user_tags,
+               rr_r.rating AS received_captain_rating,
+               rr_r.review AS received_captain_review
         FROM rides r
         LEFT JOIN users ru ON r.rider_id = ru.id
         LEFT JOIN rider_profiles rp ON r.rider_id = rp.user_id
+        LEFT JOIN ride_reviews rr_u ON rr_u.ride_id = r.id AND rr_u.reviewer_role = "user"
+        LEFT JOIN ride_reviews rr_r ON rr_r.ride_id = r.id AND rr_r.reviewer_role = "rider"
         WHERE r.user_id = ?
         ORDER BY r.id DESC
         LIMIT 50
@@ -68,6 +77,11 @@ try {
             'vehicle_number'   => (string)($row['vehicle_number'] ?? ''),
             'vehicle_model'    => (string)($row['vehicle_model'] ?? ''),
             'driver_rating'    => $row['rider_rating'] !== null ? (float)$row['rider_rating'] : 5.0,
+            'user_rating'      => $row['given_user_rating'] !== null ? (float)$row['given_user_rating'] : null,
+            'user_review'      => (string)($row['given_user_review'] ?? ''),
+            'user_review_tags' => (string)($row['given_user_tags'] ?? ''),
+            'captain_given_rating' => $row['received_captain_rating'] !== null ? (float)$row['received_captain_rating'] : null,
+            'captain_given_review' => (string)($row['received_captain_review'] ?? ''),
             'upi_id'           => (string)($row['rider_upi_id'] ?? ''),
             'upi_qr_url'       => buildRiderAssetUrl($row['rider_upi_qr_path'] ?? null),
             'created_at'       => $row['created_at'] ?? null,

@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
 require_once __DIR__ . '/../../../../shared/subscription_helper.php';
 require_once __DIR__ . '/../../../../shared/zone_helper.php';
+require_once __DIR__ . '/../../../../shared/review_helper.php';
 
 $authRider = authenticate($pdo, 'rider');
 $riderId   = (int)$authRider['user_id'];
@@ -107,8 +108,9 @@ if ($method === 'GET') {
 
     $activeRide = null;
     try {
+        ensureReviewSchema($pdo);
         $arStmt = $pdo->prepare('
-            SELECT r.*, u.name AS customer_name, u.phone AS customer_phone
+            SELECT r.*, u.name AS customer_name, u.phone AS customer_phone, COALESCE(u.rating, 5.00) AS customer_rating
             FROM rides r
             LEFT JOIN users u ON r.user_id = u.id
             WHERE r.rider_id = ? AND r.status IN ("accepted", "arrived", "in_progress")
@@ -127,6 +129,7 @@ if ($method === 'GET') {
                 'service_type'          => ucwords(str_replace('_', ' ', (string)$arRow['vehicle_type'])),
                 'passenger_name'        => (string)($arRow['customer_name'] ?? 'Passenger'),
                 'passenger_phone'       => (string)($arRow['customer_phone'] ?? ''),
+                'passenger_rating'      => (float)($arRow['customer_rating'] ?? 5.0),
                 'pickup_address'        => (string)($arRow['pickup_address'] ?? ''),
                 'pickup_lat'            => $arRow['pickup_lat'] !== null ? (float)$arRow['pickup_lat'] : null,
                 'pickup_lng'            => $arRow['pickup_lng'] !== null ? (float)$arRow['pickup_lng'] : null,

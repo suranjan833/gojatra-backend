@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/review_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -15,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 authenticate($pdo, 'admin');
 
 try {
+    ensureReviewSchema($pdo);
     $where  = ['u.role = "user"'];
     $params = [];
 
@@ -51,6 +53,7 @@ try {
     $sql = "
         SELECT
             u.id, u.name, u.email, u.phone, u.role, u.status,
+            COALESCE(u.rating, 5.00) AS rating,
             u.profile_photo, u.emergency_contact, u.created_at, u.updated_at,
             COALESCE(w.balance, 0.00) AS wallet_balance,
             COUNT(DISTINCT r.id) AS total_rides,
@@ -91,6 +94,7 @@ try {
     foreach ($users as &$user) {
         $uId = (int)$user['id'];
         $user['id']              = $uId;
+        $user['rating']          = (float)($user['rating'] ?? 5.00);
         $user['wallet_balance']  = (float)$user['wallet_balance'];
         $user['total_rides']     = (int)$user['total_rides'];
         $user['completed_rides'] = (int)$user['completed_rides'];

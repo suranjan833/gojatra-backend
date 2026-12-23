@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/rider_helper.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
+require_once __DIR__ . '/../../../../shared/review_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -19,16 +20,19 @@ $rideId = !empty($_GET['ride_id']) ? (int)$_GET['ride_id'] : 0;
 try {
     ensureRidesSchema($pdo);
     ensureRiderUpiQrColumns($pdo);
+    ensureReviewSchema($pdo);
     $sql = '
         SELECT r.*,
                ru.name AS rider_name, ru.phone AS rider_phone,
                rp.vehicle_number, rp.vehicle_model, rp.vehicle_color,
                rp.rating AS rider_rating, rp.total_rides AS rider_total_rides,
                rp.current_lat AS rider_lat, rp.current_lng AS rider_lng, rp.selfie_path AS rider_photo,
-               rp.upi_id AS rider_upi_id, rp.upi_qr_path AS rider_upi_qr_path
+               rp.upi_id AS rider_upi_id, rp.upi_qr_path AS rider_upi_qr_path,
+               rr_u.rating AS given_user_rating, rr_u.review AS given_user_review, rr_u.tags AS given_user_tags
         FROM rides r
         LEFT JOIN users ru ON r.rider_id = ru.id
         LEFT JOIN rider_profiles rp ON r.rider_id = rp.user_id
+        LEFT JOIN ride_reviews rr_u ON rr_u.ride_id = r.id AND rr_u.reviewer_role = "user"
         WHERE r.user_id = ?
     ';
     $params = [$userId];
@@ -65,6 +69,9 @@ try {
         'final_fare'       => $ride['final_fare'] !== null ? (float)$ride['final_fare'] : null,
         'payment_mode'     => $ride['payment_mode'],
         'start_otp'        => $ride['start_otp'],
+        'user_rating'      => $ride['given_user_rating'] !== null ? (float)$ride['given_user_rating'] : null,
+        'user_review'      => (string)($ride['given_user_review'] ?? ''),
+        'user_review_tags' => (string)($ride['given_user_tags'] ?? ''),
         'captain'          => $ride['rider_id'] ? [
             'id'             => (int)$ride['rider_id'],
             'name'           => $ride['rider_name'],
