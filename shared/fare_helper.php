@@ -329,8 +329,17 @@ function ensureRidesSchema(PDO $pdo): void
 
     try {
         $cols = [];
+        $statusType = '';
         foreach ($pdo->query('SHOW COLUMNS FROM rides')->fetchAll() as $c) {
-            $cols[strtolower((string)$c['Field'])] = true;
+            $field = strtolower((string)$c['Field']);
+            $cols[$field] = true;
+            if ($field === 'status') {
+                $statusType = strtolower((string)($c['Type'] ?? ''));
+            }
+        }
+        if ($statusType !== '' && str_starts_with($statusType, 'enum')) {
+            $pdo->exec("ALTER TABLE rides MODIFY COLUMN status VARCHAR(30) NOT NULL DEFAULT 'searching'");
+            $pdo->exec("UPDATE rides SET status = 'cancelled' WHERE status = ''");
         }
         $needed = [
             'ride_code'        => 'VARCHAR(40) DEFAULT NULL',

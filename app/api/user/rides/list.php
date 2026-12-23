@@ -39,6 +39,7 @@ try {
 
     $active    = [];
     $completed = [];
+    $cancelled = [];
 
     foreach ($stmt->fetchAll() as $row) {
         $status = strtolower((string)($row['status'] ?? 'searching'));
@@ -74,14 +75,17 @@ try {
 
         if (in_array($status, ['searching', 'accepted', 'arrived', 'in_progress'], true)) {
             $active[] = $item;
-        } else {
+        } elseif ($status === 'completed') {
             $completed[] = $item;
+        } else {
+            $cancelled[] = $item;
         }
     }
 
     sendResponse(true, 'Rides fetched successfully.', [
         'active_rides'    => $active,
         'completed_rides' => $completed,
+        'cancelled_rides' => $cancelled,
     ]);
 } catch (PDOException $e) {
     sendResponse(false, 'Database error: ' . $e->getMessage(), null, 500);
