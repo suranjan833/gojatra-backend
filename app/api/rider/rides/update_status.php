@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../../shared/fare_helper.php';
+require_once __DIR__ . '/../../../../shared/zone_helper.php';
 require_once __DIR__ . '/../../../../shared/notification_helper.php';
 require_once __DIR__ . '/../../../../shared/wallet_helper.php';
 
@@ -37,12 +38,43 @@ try {
         sendResponse(false, 'Assigned ride not found.', null, 404);
     }
 
+    $waitingMinutes = 0;
+    $waitingCharge  = 0.0;
+
     if ($newStatus === 'in_progress') {
         if ($otp === '' || $otp !== (string)$ride['start_otp']) {
             sendResponse(false, 'Invalid 4-digit start OTP.', null, 422);
         }
-        $pdo->prepare('UPDATE rides SET status = "in_progress", started_at = NOW() WHERE id = ?')->execute([$rideId]);
-        sendFcmPushToUser($pdo, (int)$ride['user_id'], 'user', 'Ride Started!', "OTP verified. On the way to {$ride['drop_address']}.", ['ride_id' => $rideId, 'status' => 'in_progress']);
+        if (!empty($ride['arrived_at']) && empty($ride['started_at'])) {
+            $arrivedTs = strtotime((string)$ride['arrived_at']);
+            if ($arrivedTs !== false) {
+                $waitedSec = max(0, time() - $arrivedTs);
+                $zone = findContainingZone($pdo, (float)$ride['pickup_lat'], (float)$ride['pickup_lng'], true);
+                $rule = resolveFareRule(
+                    $pdo,
+                    (string)$ride['vehicle_type'],
+                    $zone['city'] ?? null,
+                    isset($zone['id']) ? (int)$zone['id'] : null
+                );
+                $freeWaitSec = max(0, (int)($rule['free_wait_minutes'] ?? 3)) * 60;
+                $waitPerMin  = max(0.0, (float)($rule['waiting_charge_per_min'] ?? 0.0));
+                if ($waitPerMin > 0 && $waitedSec > $freeWaitSec) {
+                    $waitingMinutes = (int)ceil(($waitedSec - $freeWaitSec) / 60);
+                    $waitingCharge  = round($waitingMinutes * $waitPerMin, 2);
+                }
+            }
+        }
+        $pdo->prepare('
+            UPDATE rides
+            SET status = "in_progress",
+                started_at = NOW(),
+                waiting_minutes = ?,
+                waiting_charge = ?,
+                estimated_fare = estimated_fare + ?
+            WHERE id = ?
+        ')->execute([$waitingMinutes, $waitingCharge, $waitingCharge, $rideId]);
+        $waitNote = $waitingCharge > 0 ? " (incl. ₹{$waitingCharge} waiting fee for {$waitingMinutes}m)" : '';
+        sendFcmPushToUser($pdo, (int)$ride['user_id'], 'user', 'Ride Started!', "OTP verified{$waitNote}. On the way to {$ride['drop_address']}.", ['ride_id' => $rideId, 'status' => 'in_progress']);
     } elseif ($newStatus === 'arrived') {
         $pdo->prepare('UPDATE rides SET status = "arrived", arrived_at = NOW() WHERE id = ?')->execute([$rideId]);
         sendFcmPushToUser($pdo, (int)$ride['user_id'], 'user', 'Captain Arrived!', "Your captain has reached pickup. Share OTP {$ride['start_otp']} to start.", ['ride_id' => $rideId, 'status' => 'arrived']);
@@ -87,8 +119,10 @@ try {
     }
 
     sendResponse(true, "Ride status updated to $newStatus.", [
-        'ride_id' => $rideId,
-        'status'  => $newStatus,
+        'ride_id'         => $rideId,
+        'status'          => $newStatus,
+        'waiting_minutes' => $waitingMinutes,
+        'waiting_charge'  => $waitingCharge,
     ]);
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {

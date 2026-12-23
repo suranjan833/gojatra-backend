@@ -351,6 +351,8 @@ function ensureRidesSchema(PDO $pdo): void
             'gst_amount'       => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
             'discount_amount'   => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
             'pending_due_added' => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
+            'waiting_minutes'   => 'INT NOT NULL DEFAULT 0',
+            'waiting_charge'    => 'DECIMAL(8,2) NOT NULL DEFAULT 0.00',
             'promo_code'        => 'VARCHAR(50) DEFAULT NULL',
             'estimated_fare'   => 'DECIMAL(10,2) NOT NULL DEFAULT 0.00',
             'final_fare'       => 'DECIMAL(10,2) DEFAULT NULL',

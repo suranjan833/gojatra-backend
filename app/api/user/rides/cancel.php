@@ -53,10 +53,11 @@ try {
             $waitedSeconds = max(0, time() - $arrivedTs);
         }
 
-        // Charge applies after captain reaches pickup and waits >= 3 minutes (180s)
-        if ($waitedSeconds >= 180) {
-            $zone = findContainingZone($pdo, (float)$ride['pickup_lat'], (float)$ride['pickup_lng'], true);
-            $rule = resolveFareRule($pdo, (string)$ride['vehicle_type'], $zone['city'] ?? null, isset($zone['id']) ? (int)$zone['id'] : null);
+        // Charge applies after captain reaches pickup and waits >= configured free_wait_minutes
+        $zone = findContainingZone($pdo, (float)$ride['pickup_lat'], (float)$ride['pickup_lng'], true);
+        $rule = resolveFareRule($pdo, (string)$ride['vehicle_type'], $zone['city'] ?? null, isset($zone['id']) ? (int)$zone['id'] : null);
+        $freeWaitSeconds = max(0, (int)($rule['free_wait_minutes'] ?? 3)) * 60;
+        if ($waitedSeconds >= $freeWaitSeconds) {
             $configuredFee = $rule ? (float)($rule['cancellation_fee'] ?? 0.0) : 0.0;
             $cancellationCharge = $configuredFee > 0
                 ? $configuredFee
