@@ -92,7 +92,6 @@ try {
             'fare'                  => (float)$row['estimated_fare'],
             'payment_mode'          => $row['payment_mode'],
             'payment_method'        => strtoupper((string)($row['payment_mode'] ?? 'Cash')),
-            'otp'                   => (string)($row['start_otp'] ?? ''),
             'pickup_away_km'        => $pickupKm,
             'pickup_distance_km'    => $pickupKm ?? 0.5,
             'pickup_eta_minutes'    => $pickupKm !== null ? max(2, (int)ceil($pickupKm * 3)) : 3,
