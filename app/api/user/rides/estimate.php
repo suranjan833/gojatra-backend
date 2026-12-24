@@ -150,6 +150,17 @@ try {
         ];
     }
 
+    if (empty($vehicles)) {
+        sendResponse(false, 'Sorry, we will be available soon in your area.', [
+            'service_available' => false,
+            'trip_scope'        => $tripScope,
+            'pickup_zone'       => ['id' => $pickupZone['id'], 'zone_code' => $pickupZone['zone_code'], 'name' => $pickupZone['name']],
+            'drop_zone'         => $dropZone ? ['id' => $dropZone['id'], 'zone_code' => $dropZone['zone_code'], 'name' => $dropZone['name']] : null,
+            'route'             => $route,
+            'vehicles'          => [],
+        ], 422);
+    }
+
     sendResponse(true, 'Fare estimate calculated successfully.', [
         'service_available' => true,
         'trip_scope'        => $tripScope,
