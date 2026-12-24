@@ -70,11 +70,14 @@ try {
         $pLng = (float)$row['pickup_lng'];
         $zone = findContainingZone($pdo, $pLat, $pLng, true);
         $dispatch = getCityDispatchSettings($pdo, $zone['city'] ?? null);
+        $effectiveRadiusKm = $demoMode
+            ? max(300.0, (float)$dispatch['pickup_radius_km'])
+            : (float)$dispatch['pickup_radius_km'];
 
         $pickupKm = ($rLat !== null && $rLng !== null)
             ? haversineDistanceKm($rLat, $rLng, $pLat, $pLng)
             : null;
-        if ($pickupKm !== null && $pickupKm > $dispatch['pickup_radius_km']) {
+        if ($pickupKm !== null && $pickupKm > $effectiveRadiusKm) {
             continue;
         }
         $rides[] = [
@@ -108,7 +111,8 @@ try {
             'pickup_distance_km'    => $pickupKm ?? 0.5,
             'pickup_eta_minutes'    => $pickupKm !== null ? max(2, (int)ceil($pickupKm * 3)) : 3,
             'timeout_seconds'       => $dispatch['request_timeout_sec'],
-            'pickup_radius_km'      => $dispatch['pickup_radius_km'],
+            'pickup_radius_km'      => $effectiveRadiusKm,
+            'demo_mode'             => $demoMode,
             'created_at'            => $row['created_at'],
         ];
     }

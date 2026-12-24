@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/fare_helper.php';
+require_once __DIR__ . '/../../../shared/notification_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(false, 'Method not allowed. Use GET.', null, 405);
@@ -57,6 +58,7 @@ try {
 
     sendResponse(true, 'Fare rules fetched successfully.', [
         'current_time_slot' => getCurrentTimeSlot(),
+        'demo_mode'         => isDemoModeEnabled($pdo),
         'fare_rules'        => $rules,
         'dispatch_settings' => $dispatchSettings,
     ]);

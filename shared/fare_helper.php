@@ -263,7 +263,9 @@ function getCityDispatchSettings(PDO $pdo, ?string $city = null): array
 {
     ensureFareSchema($pdo);
     $cityName = trim((string)$city);
-    $radius = 300.0;
+    $demoMode = function_exists('isDemoModeEnabled') ? isDemoModeEnabled($pdo) : false;
+    $maxRadius = $demoMode ? 300.0 : 3.0;
+    $radius = $demoMode ? 300.0 : 2.5;
     $timeout = 59;
 
     if ($cityName !== '') {
@@ -272,7 +274,7 @@ function getCityDispatchSettings(PDO $pdo, ?string $city = null): array
             $stmt->execute([$cityName]);
             $row = $stmt->fetch();
             if ($row) {
-                $radius = max(1.5, min(300.0, (float)$row['pickup_radius_km']));
+                $radius = max(1.5, min($maxRadius, (float)$row['pickup_radius_km']));
                 $timeout = max(15, min(59, (int)$row['request_timeout_sec']));
                 return [
                     'city'                => (string)$row['city'],
